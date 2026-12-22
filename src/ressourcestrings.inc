@@ -1,0 +1,96 @@
+Resourcestring
+  RF_About = 'PWM - Password Manager ver. %s' + LineEnding + LineEnding +
+    'Author: Corpsman' + LineEnding +
+    'Homepage: http://www.Corpsman.de' + LineEnding + LineEnding +
+    'License:' + LineEnding +
+    '   This program is postcardware, see Homepage' + LineEnding +
+    '   for further details.' + LineEnding + LineEnding +
+    'Warranty: There is no warranty use on your own risk!' + LineEnding + LineEnding +
+    'Encryption algorithm: Rijndael (4096-Bit Key)' + LineEnding + LineEnding +
+    'Descrption:' + LineEnding +
+    '   This is a simple password manager' + LineEnding +
+    '   do not leave the programm open for long times' + LineEnding +
+    '   its security is only existing when closed.';
+  R_NoDatabaseLoaded = 'No Database loaded.';
+  R_LanguageFileRequired = 'Specify a path after --language=.';
+  RF_LanguageUnavailable = 'Language file not found or invalid: %s';
+  R_NoValidDatabase = 'Error, no valid database loaded.';
+  R_NothingSelected = 'Error, nothing selected.';
+  R_ServerPassword = 'Please enter password for server:';
+  R_InvalidPassword = 'Error, invalid password.';
+  RF_LoginAsFailed = 'Failed to login as : %s';
+  R_Done = 'Done.';
+  R_UploadFailed = 'Failed to upload database.';
+  R_DownloadFailed = 'Error, unable to download database.';
+  R_MergeWithoutSave = 'Merge, without save can result in loosing changes. Do you really want to merge now ?';
+  R_CloseWithoutSave = 'Closing, without save will result in loosing all changes. Do you really want to close now ?';
+  R_OpenWithoutSave = 'Open a new Database without storing the old one will result in data loss, would you really want to proceed ?';
+  R_NewWithoutSave = 'New Database without storing the old one will result in data loss, would you really want to proceed ?';
+  R_FileAlreadyExists = 'Error, file already exists, please choose a other filename.';
+  R_InvalidNewDatabasePassword = 'You entered a invalid password.';
+  RF_ConnectedAs = 'Connected as %s to: %s';
+  R_Add = 'Add';
+  R_Edit = 'Edit';
+  R_View = 'View';
+  R_StoreDataSetFailed = 'Error could not store dataset into database.';
+  R_SaveDone = 'Save done.';
+  R_Warning = 'Warning';
+  RF_PasswordPrompt = 'Please enter password for: %s';
+  R_Copy = 'Copy';
+  R_Open = 'Open';
+  RF_EntryCount = '%d entries';
+  RF_MergeRightsExtended = 'The Following datasets are alredy existed, but the user didn''t have access rights to it. The rights are now extended, but the content was not changed. Please repeat merge process.' + LineEnding + '%s';
+  RF_Error = 'Error, %s';
+  RF_LoadFailed = 'Error, could not load: %s';
+  R_Letters = 'Letters';
+  R_SpecialCharacters = 'Special charactes';
+  R_Numbers = 'Numbers';
+  R_OnlyUppercase = 'only uppercase';
+  R_LoadSourceFailed = 'Error could not load source database.';
+  R_MergeInvalidPassword = 'Invalid password';
+  R_NothingToMerge = 'Database to merge is a subset or equal to actual database.' + LineEnding + 'Nothing to merge.';
+  RF_EnterPasswordFor = 'Enter password for: %s';
+  R_NoUserSelected = 'Error, no user selected.';
+  R_NoDataSetsSelected = 'Error, no datasets to edit selected.';
+  R_RemoveOwnRights = 'Removing rights for current user.' + LineEnding + LineEnding + 'Datasets will instant not accessable anymore. Proceed ?';
+  RF_RemoveRightsFailed = 'The user access rights could not be removed from:' + LineEnding + '%s';
+  R_PasswordChanged = 'Successfully changed password.';
+  RF_EnterNewUserPassword = 'Enter password for %s:';
+  R_PasswordVerification = 'Password verification';
+  RF_RepeatUserPassword = 'Please repeat password for user: %s';
+  R_PasswordVerificationFailed = 'Error, password verification differs from first given password, no change.';
+  R_NoPasswordSet = 'Error, no password set.';
+  R_NewPasswordsDiffer = 'Error, new password and reentered password differ';
+  R_OldAndNewPasswordsMatch = 'Error, old passord is the same as the new password.';
+  RF_LoginSucceeded = 'Successfully logged in as: %s';
+  R_OldPassword = 'Old password';
+  R_EnterOldPassword = 'Please enter old password';
+  R_NewPassword = 'New password';
+  R_EnterNewPassword = 'Please enter New password';
+  R_NoChange = 'Error, no change.';
+  R_WhitespacePassword = 'Error, new password is only space empty.';
+  R_ServerPasswordChanged = 'Password change succeed.';
+  R_ServerPasswordChangeFailed = 'Failed to set new password.';
+  R_LoginFailed = 'Login failed.';
+  RF_DeletePermissionMissing = 'Missing permission to delete: %s';
+  R_DataSetNotFound = 'Error, could not locate dataset.';
+  RF_OverwritePermissionMissing = 'Missing permission to overwrite: %s';
+  R_AddUsersPermissionMissing = 'Error, you do not have permission to add new users.';
+  R_UserLimitReached = 'Error, reached maximum number of users allowed.';
+  R_InvalidUsername = 'Error, Invalid username';
+  RF_InvalidNewUserPassword = 'Error, Invalid password for: %s';
+  RF_UserAlreadyExists = 'Error, User %s already exists.';
+  RF_InvalidUserPassword = 'Error, invalid password for: %s';
+  RF_UserNotFound = 'Error, could not find user: %s';
+  RF_UserRightsNotFound = 'Error, could not get userrights for: %s';
+  R_DeleteUsersPermissionMissing = 'Error, you do not have permission to delete other users.';
+  RF_DataSetWouldBeInaccessible = 'Error, after deleting the user: "%s" , the dataset: "%s" will not be accessable anymore.';
+  R_PasswordChangeUnknownError = 'Unknown error, while password change.';
+  R_InvalidDatabasePassword = 'Error, could not decrypt master database key, invalid password.';
+  RF_PasswordChangeUserNotFound = 'Error, can not find user: %s';
+  R_SaveInvalidUser = 'Error: invalid user, nothing is stored.';
+  R_MasterKeyUnavailable = 'Error could not decrypt master database key.';
+  RF_FileNotFound = 'File not found: %s';
+  R_InvalidFileVersion = 'Invalid file version, pleas upgrade PWM to newest version.';
+  R_DecryptionFailed = 'Decryption failed.';
+  R_DatabaseInvalid = 'Database invalid';

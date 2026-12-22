@@ -173,7 +173,7 @@ Procedure SenderFormWhereMouseIs(Const Form: TForm);
 
 Implementation
 
-Uses Controls, math;
+Uses Controls, math, ulanguage;
 
 Procedure Nop;
 Begin
@@ -376,7 +376,7 @@ Begin
     uMask := GetUserMask();
     If Index <> -1 Then Begin
       If (fDataBase[index].UserRights <> uMask) Then Begin
-        FLastError := 'Missing permission to delete: ' + dataset.Description;
+        FLastError := Format(RF_DeletePermissionMissing, [dataset.Description]);
         exit;
       End;
     End;
@@ -395,7 +395,7 @@ Begin
   result := false;
   index := GetIndexOfData(DataSet);
   If Index = -1 Then Begin
-    FLastError := 'Error, could not locate dataset.';
+    FLastError := R_DataSetNotFound;
     exit;
   End;
   // Der User darf einen Datensatz nur Löschen, wenn er ihm alleine gehört, oder er Admin ist
@@ -403,7 +403,7 @@ Begin
     FLastError := '';
     uMask := GetUserMask();
     If (fDataBase[index].UserRights <> uMask) Then Begin
-      FLastError := 'Missing permission to overwrite: ' + dataset.Description;
+      FLastError := Format(RF_OverwritePermissionMissing, [dataset.Description]);
       exit;
     End;
   End;
@@ -435,28 +435,28 @@ Begin
   result := false;
   FLastError := '';
   If fAUserRights <> urAdminRights Then Begin
-    FLastError := 'Error, you do not have permission to add new users.';
+    FLastError := R_AddUsersPermissionMissing;
     exit;
   End;
   If length(fUsers) >= 32 Then Begin
-    FLastError := 'Error, reached maximum number of users allowed.';
+    FLastError := R_UserLimitReached;
     exit;
   End;
   NewUsername := trim(NewUsername);
   If NewUsername = '' Then Begin
-    FLastError := 'Error, Invalid username';
+    FLastError := R_InvalidUsername;
     exit;
   End;
   NewUsername := trim(NewUsername);
   If NewUserPassPhrase = '' Then Begin
-    FLastError := 'Error, Invalid password for: ' + NewUsername;
+    FLastError := Format(RF_InvalidNewUserPassword, [NewUsername]);
     exit;
   End;
   fMasterKey := '';
   uMask := 0;
   For i := 0 To high(fUsers) Do Begin
     If lowercase(fUsers[i].UserName) = lowercase(NewUsername) Then Begin
-      FLastError := 'Error, User ' + NewUsername + ' already exists.';
+      FLastError := Format(RF_UserAlreadyExists, [NewUsername]);
       exit;
     End;
     If fUsers[i].UserName = fAuser Then Begin
@@ -464,17 +464,17 @@ Begin
       ct := DecryptContent(fUsers[i].EncryptedContent, ActualUserPassPhrase);
       fMasterKey := ct.MasterKey;
       If fMasterKey = '' Then Begin
-        FLastError := 'Error, invalid password for: ' + fAuser;
+        FLastError := Format(RF_InvalidUserPassword, [fAuser]);
         exit;
       End;
     End;
   End;
   If fMasterKey = '' Then Begin // Das hier tritt nie auf !
-    FLastError := 'Error, could not find user: ' + fAuser;
+    FLastError := Format(RF_UserNotFound, [fAuser]);
     exit;
   End;
   If umask = 0 Then Begin // Das hier tritt nie auf !
-    FLastError := 'Error, could not get userrights for: ' + fAuser;
+    FLastError := Format(RF_UserRightsNotFound, [fAuser]);
     exit;
   End;
   // Alles gültig, nun kann der neue User erzeugt werden
@@ -523,7 +523,7 @@ Begin
   result := false;
   FLastError := '';
   If fAUserRights <> urAdminRights Then Begin
-    FLastError := 'Error, you do not have permission to delete other users.';
+    FLastError := R_DeleteUsersPermissionMissing;
     exit;
   End;
   If UserName = fAuser Then Begin
@@ -540,13 +540,13 @@ Begin
     End;
   End;
   If dmask = 0 Then Begin
-    FLastError := 'Error, could not find user: ' + UserName;
+    FLastError := Format(RF_UserNotFound, [UserName]);
     exit;
   End;
   For i := 0 To high(fDataBase) Do Begin
     // Prüfen ob der User einen "verwaisten" datensatz hinterlassen würde !
     If (fDataBase[i].userRights And (Not dMask) = 0) And (Not Force) Then Begin
-      FLastError := 'Error, after deleting the user: "' + UserName + '" , the dataset: "' + fDataBase[i].Description + '" will not be accessable anymore.';
+      FLastError := Format(RF_DataSetWouldBeInaccessible, [UserName, fDataBase[i].Description]);
       exit;
     End;
   End;
@@ -647,13 +647,13 @@ Var
   i: Integer;
 Begin
   result := false;
-  fLastError := 'Unknown error, while password change.';
+  FLastError := R_PasswordChangeUnknownError;
   For i := 0 To high(fUsers) Do Begin
     If fUsers[i].UserName = User.UserName Then Begin
       // Den alten UserContent hohlen
       ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
       If ct.MasterKey = '' Then Begin // Plausicheck
-        FLastError := 'Error, could not decrypt master database key, invalid password.';
+        FLastError := R_InvalidDatabasePassword;
         exit;
       End;
       // Den neuen Content erstellen
@@ -666,7 +666,7 @@ Begin
       exit;
     End;
   End;
-  fLastError := 'Error, can not find user: ' + user.UserName;
+  FLastError := Format(RF_PasswordChangeUserNotFound, [user.UserName]);
 End;
 
 Function TPWM.SaveToFile(Const Filename: String; Const User: TUser): Boolean;
@@ -687,11 +687,11 @@ Begin
     exit; // Wenn Sich nichts geändert hat muss auch nichts gespeichert werden ..
   End;
   If (User.UserName = '') Then Begin
-    FLastError := 'Error: invalid user, nothing is stored.';
+    FLastError := R_SaveInvalidUser;
     exit;
   End;
   If (fAuser <> User.UserName) Then Begin
-    FLastError := 'Error: invalid user, nothing is stored.';
+    FLastError := R_SaveInvalidUser;
     exit;
   End;
 
@@ -712,7 +712,7 @@ Begin
       fMasterKey := ct.MasterKey;
       If fMasterKey = '' Then Begin // Plausicheck
         fm.free;
-        FLastError := 'Error could not decrypt master database key.';
+        FLastError := R_MasterKeyUnavailable;
         exit;
       End;
       // Wir haben den Masterkey dann können wir ihn beim User auch gleich noch mal neu
@@ -724,7 +724,7 @@ Begin
     UserDataToStream(fm, fUsers[i]);
   End;
   If fMasterKey = '' Then Begin
-    FLastError := 'Error could not decrypt master database key.';
+    FLastError := R_MasterKeyUnavailable;
     exit;
   End;
   (*
@@ -769,14 +769,14 @@ Begin
   result := false;
   FLastError := '';
   If Not FileExists(Filename) Then Begin
-    FLastError := 'File not found: ' + Filename;
+    FLastError := Format(RF_FileNotFound, [Filename]);
     exit;
   End;
   fs := TFileStream.Create(Filename, fmOpenRead);
   fFileVersion := PWM_FileVersion + 1;
   fs.read(fFileVersion, SizeOf(fFileVersion));
   If PWM_FileVersion < fFileVersion Then Begin // Die Geladene Datei ist neuer als die Programmversion => wir können das nicht laden
-    FLastError := 'Invalid file version, pleas upgrade PWM to newest version.';
+    FLastError := R_InvalidFileVersion;
     result := false;
     fs.free;
     exit;
@@ -796,7 +796,7 @@ Begin
         fMasterKey := ct.MasterKey;
         If fMasterKey = '' Then Begin // Plausicheck
           fs.free;
-          FLastError := 'Error could not decrypt master database key.';
+          FLastError := R_MasterKeyUnavailable;
           exit;
         End;
         fUsers[i].Content.Rights := ct.Rights;
@@ -820,7 +820,7 @@ Begin
   End;
   If fMasterKey = '' Then Begin
     fs.free;
-    FLastError := 'Error could not decrypt master database key.';
+    FLastError := R_MasterKeyUnavailable;
     exit;
   End;
 
@@ -838,7 +838,7 @@ Begin
   // Auslesen der Dateiversion der Datenbank
   DataStream.Seek(0, soBeginning);
   If Not ReadAndValidateMagicHeader(DataStream) Then Begin
-    FLastError := 'Decryption failed.';
+    FLastError := R_DecryptionFailed;
     DataStream.free;
     DecrytpStream.free;
     fs.free;
@@ -849,7 +849,7 @@ Begin
   DataStream.free;
   fs.free;
   If Not result Then Begin
-    FLastError := 'Database invalid';
+    FLastError := R_DatabaseInvalid;
     exit;
   End;
   fauser := User.UserName;

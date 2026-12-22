@@ -24,6 +24,8 @@ Uses
 
 Type
 
+  TMergeAction = (maOverwrite, maAdd, maIgnore);
+
   { TForm3 }
 
   TForm3 = Class(TForm)
@@ -51,6 +53,9 @@ Type
   private
     fNew, fAktual: TDataSetArray;
     fRow: integer;
+    fMergeActions: Array Of TMergeAction;
+    Function AddMergeRow(AMergeAction: TMergeAction): Integer;
+    Procedure SetMergeAction(Row: Integer; AMergeAction: TMergeAction);
     Function LoadMergeList(): integer;
     Procedure InitResultDataSets();
   public
@@ -63,7 +68,7 @@ Var
 
 Implementation
 
-Uses unit1, unit2, LazFileUtils, LCLType;
+Uses unit1, unit2, LazFileUtils, LCLType, ulanguage;
 
 {$R *.lfm}
 
@@ -111,13 +116,31 @@ Begin
   SenderFormWhereMouseIs(self);
 End;
 
+Function TForm3.AddMergeRow(AMergeAction: TMergeAction): Integer;
+Begin
+  Result := StringGrid1.RowCount;
+  StringGrid1.RowCount := Result + 1;
+  SetMergeAction(Result, AMergeAction);
+End;
+
+Procedure TForm3.SetMergeAction(Row: Integer; AMergeAction: TMergeAction);
+Begin
+  If Row < StringGrid1.FixedRows Then exit;
+  fMergeActions[Row] := AMergeAction;
+  Case AMergeAction Of
+    maOverwrite: StringGrid1.Cells[Col_Dir, Row] := '<-';
+    maAdd: StringGrid1.Cells[Col_Dir, Row] := R_Add;
+    maIgnore: StringGrid1.Cells[Col_Dir, Row] := 'X';
+  End;
+End;
+
 Procedure TForm3.MenuItem1Click(Sender: TObject);
 Var
   i: Integer;
 Begin
   // Overwrite / Add
   For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
-    StringGrid1.Cells[Col_Dir, i] := '<-'
+    SetMergeAction(i, maOverwrite);
   End;
 End;
 
@@ -127,7 +150,7 @@ Var
 Begin
   // Add
   For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
-    StringGrid1.Cells[Col_Dir, i] := 'Add'
+    SetMergeAction(i, maAdd);
   End;
 End;
 
@@ -137,7 +160,7 @@ Var
 Begin
   // Ignore
   For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
-    StringGrid1.Cells[Col_Dir, i] := 'X'
+    SetMergeAction(i, maIgnore);
   End;
 End;
 
@@ -145,18 +168,18 @@ Procedure TForm3.StringGrid1DblClick(Sender: TObject);
 Begin
   If (StringGrid1.Cells[Col_Old_index, fRow] <> '') And (StringGrid1.Cells[Col_New_index, fRow] <> '') Then Begin
     // Ein Vergleichender Dialog
-    form2.Init('View', fAktual[strtoint(StringGrid1.Cells[Col_Old_index, fRow])], false, true);
+    form2.Init(R_View, fAktual[strtoint(StringGrid1.Cells[Col_Old_index, fRow])], false, true);
     form2.Init_second(fNew[strtoint(StringGrid1.Cells[Col_New_index, fRow])], true);
     form2.Showmodal;
   End
   Else Begin
     // Nur ein Datensatz vorhanden
     If StringGrid1.Cells[Col_Old_index, fRow] <> '' Then Begin
-      form2.Init('View', fAktual[strtoint(StringGrid1.Cells[Col_Old_index, fRow])], false, true);
+      form2.Init(R_View, fAktual[strtoint(StringGrid1.Cells[Col_Old_index, fRow])], false, true);
       form2.Showmodal;
     End;
     If StringGrid1.Cells[Col_New_index, fRow] <> '' Then Begin
-      form2.Init('View', fNew[strtoint(StringGrid1.Cells[Col_New_index, fRow])], false, true);
+      form2.Init(R_View, fNew[strtoint(StringGrid1.Cells[Col_New_index, fRow])], false, true);
       form2.Showmodal;
     End;
   End;
@@ -172,6 +195,7 @@ Begin
    *)
   result := 0;
   StringGrid1.RowCount := 1;
+  SetLength(fMergeActions, Length(fNew) + 1);
   fRow := -1;
   // Jeden in FNew prüfen ob es den in fAktual gibt
   For i := 0 To high(fnew) Do Begin
@@ -183,12 +207,10 @@ Begin
           End;
         1: Begin
             // Überschreiben anbieten
-            StringGrid1.RowCount := StringGrid1.RowCount + 1;
-            y := StringGrid1.RowCount - 1;
+            y := AddMergeRow(maOverwrite);
             StringGrid1.Cells[Col_Old_Descr, y] := fAktual[j].Description;
             StringGrid1.Cells[Col_Old_User, y] := fAktual[j].UserName;
             StringGrid1.Cells[Col_Old_index, y] := inttostr(j);
-            StringGrid1.Cells[Col_Dir, y] := '<-';
             StringGrid1.Cells[Col_New_Descr, y] := fnew[i].Description;
             StringGrid1.Cells[Col_new_User, y] := fnew[i].UserName;
             StringGrid1.Cells[Col_New_index, y] := inttostr(i);
@@ -204,12 +226,10 @@ Begin
       End;
     End;
     If Not found Then Begin // Den Datensatz gibt es nicht, also zum Übernehmen anbieten
-      StringGrid1.RowCount := StringGrid1.RowCount + 1;
-      y := StringGrid1.RowCount - 1;
+      y := AddMergeRow(maAdd);
       StringGrid1.Cells[Col_Old_Descr, y] := '';
       StringGrid1.Cells[Col_Old_User, y] := '';
       StringGrid1.Cells[Col_Old_index, y] := '';
-      StringGrid1.Cells[Col_Dir, y] := 'Add';
       StringGrid1.Cells[Col_New_Descr, y] := fnew[i].Description;
       StringGrid1.Cells[Col_new_User, y] := fnew[i].UserName;
       StringGrid1.Cells[Col_New_index, y] := inttostr(i);
@@ -230,11 +250,11 @@ Begin
   DataSetsToAdd := Nil;
   For j := 1 To StringGrid1.RowCount - 1 Do Begin
     // Die Die hinzugefügt werden sollen
-    If StringGrid1.Cells[Col_Dir, j] = 'Add' Then Begin
+    If fMergeActions[j] = maAdd Then Begin
       setlength(DataSetsToAdd, length(DataSetsToAdd) + 1);
       DataSetsToAdd[high(DataSetsToAdd)] := fNew[strtoint(StringGrid1.Cells[Col_New_index, j])];
     End;
-    If StringGrid1.Cells[Col_Dir, j] = '<-' Then Begin
+    If fMergeActions[j] = maOverwrite Then Begin
       If StringGrid1.Cells[Col_Old_index, j] = '' Then Begin
         // aus <- wird ein Add
         setlength(DataSetsToAdd, length(DataSetsToAdd) + 1);
@@ -267,22 +287,22 @@ Begin
   DataSetsToOverwrite := Nil;
   DataSetsToAdd := Nil;
   If Not FileExists(SourceDatabase) Then Begin
-    showmessage('Error could not load source database.');
+    ShowMessage(R_LoadSourceFailed);
     exit;
   End;
   pw := Form1.PromptPassword(SourceDatabase, '');
   If pw.Password = '' Then Begin
-    showmessage('Invalid password');
+    ShowMessage(R_MergeInvalidPassword);
     exit;
   End;
   fAktual := Aktual;
   src := TPWM.Create();
   If Not src.LoadFromFile(SourceDatabase, pw) Then Begin
     If src.LastError <> '' Then Begin
-      showmessage('Error, ' + src.LastError);
+      ShowMessage(Format(RF_Error, [src.LastError]));
     End
     Else Begin
-      showmessage('Error, could not load: ' + ExtractFileNameOnly(SourceDatabase));
+      ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(SourceDatabase)]));
     End;
     exit;
   End;
@@ -290,7 +310,7 @@ Begin
   src.free;
   cnt := LoadMergeList();
   If cnt = 0 Then Begin
-    showmessage('Database to merge is a subset or equal to actual database.' + LineEnding + 'Nothing to merge.');
+    ShowMessage(R_NothingToMerge);
   End
   Else Begin
     result := ShowModal;

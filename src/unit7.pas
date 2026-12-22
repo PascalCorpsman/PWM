@@ -65,7 +65,7 @@ Var
 
 Implementation
 
-Uses upwm, LCLType;
+Uses upwm, LCLType, ulanguage;
 
 {$R *.lfm}
 
@@ -94,15 +94,15 @@ End;
 Procedure TForm7.Button1Click(Sender: TObject);
 Begin
   If Edit2.Text = '' Then Begin
-    showmessage('Error, no password set.');
+    ShowMessage(R_NoPasswordSet);
     exit;
   End;
   If Edit2.Text <> edit3.text Then Begin
-    showmessage('Error, new password and reentered password differ');
+    ShowMessage(R_NewPasswordsDiffer);
     exit;
   End;
   If Edit1.Text = Edit2.Text Then Begin
-    showmessage('Error, old passord is the same as the new password.');
+    ShowMessage(R_OldAndNewPasswordsMatch);
     exit;
   End;
   ModalResult := mrOK;

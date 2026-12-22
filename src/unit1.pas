@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* PWM                                                             ??.??.???? *)
 (*                                                                            *)
-(* Version     : 0.25                                                         *)
+(* Version     : 0.24                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -64,7 +64,8 @@
 (*               0.23 = Add Icons to Menu                                     *)
 (*                      Add support for fileserver                            *)
 (*               0.24 = Add, close on ESC                                     *)
-(*               0.25 = FIX, gui glitch in merge database dialog              *)
+(*                      FIX, gui glitch in merge database dialog              *)
+(*                      Addm ulanguage.pas support                            *)
 (*                                                                            *)
 (******************************************************************************)
 (*  Silk icon set 1.3 used                                                    *)
@@ -87,7 +88,11 @@ Uses
   IniPropStorage, Menus, Grids, ComCtrls, upwm, UniqueInstance;
 
 Const
-  PWM_Version = '0.25';
+  PWM_Version = '0.24';
+  LanguageFilePrefix = 'pwm_';
+  LanguageFileExtension = '.lang';
+  EnglishLanguageFile = LanguageFilePrefix + 'en' + LanguageFileExtension;
+  LanguageFileMask = LanguageFilePrefix + '*' + LanguageFileExtension;
 
   IndexPassword = 0;
   IndexUrl = 1;
@@ -165,6 +170,7 @@ Type
     fUser: String;
     fDataBase: TPWM;
     fLoadedDataSets: TDataSetArray;
+    fCaptionUser, fCaptionDatabase: String;
 
     (*
      * Prüft ob die Datenbank gespeichert ist
@@ -179,9 +185,14 @@ Type
 
     Procedure ClearLCL();
     Procedure LoadDataSets();
+    Procedure RefreshDataSetButtons();
     Procedure RefreshStatusBar();
+    Procedure SetDatabaseCaption(Const UserName, Filename: String);
+    Procedure RefreshDatabaseCaption();
+    Procedure ApplyLanguage(Const Filename: String);
     Procedure MergeDataBase(Const DatabaseFilename: String);
   public
+    Procedure InitializeLanguage(Const Filename: String; EditEnglish: Boolean);
     Function PromptPassword(Const Database: String; UserToPreselect: String; EnableUserSelection: Boolean = True): TUser;
     Procedure OpenDatabase(Filename: String);
   End;
@@ -195,7 +206,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses LazFileUtils, LCLType, Clipbrd, lclintf, math
+Uses LazFileUtils, LCLType, Clipbrd, lclintf, math, ulanguage
   , unit2 // Add / Compare dataset
   , unit3 // Merge DB Dialog
   , unit4 // MultiUser Password Prompt
@@ -210,29 +221,86 @@ Uses LazFileUtils, LCLType, Clipbrd, lclintf, math
 
 Procedure TForm1.MenuItem10Click(Sender: TObject);
 Begin
-  showmessage(
-    'PWM - Password Manager ver. ' + PWM_Version + LineEnding + LineEnding +
-    'Author: Corpsman' + LineEnding +
-    'Homepage: http://www.Corpsman.de' + LineEnding + LineEnding +
-    'License:' + LineEnding +
-    '   This program is postcardware, see Homepage' + LineEnding +
-    '   for further details.' + LineEnding + LineEnding +
-    'Warranty: There is no warranty use on your own risk!' + LineEnding + LineEnding +
-    'Encryption algorithm: Rijndael (4096-Bit Key)' + LineEnding + LineEnding +
-    'Descrption:' + LineEnding +
-    '   This is a simple password manager' + LineEnding +
-    '   do not leave the programm open for long times' + LineEnding +
-    '   its security is only existing when closed.');
+  ShowMessage(Format(RF_About, [PWM_Version]));
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
   Application.Title := 'PWM';
-  caption := 'No Database loaded.';
+  caption := R_NoDatabaseLoaded;
   Randomize;
   Edit1.Text := '';
   fDataBase := TPWM.Create();
   StringGrid1.RowCount := 1;
+End;
+
+Procedure TForm1.InitializeLanguage(Const Filename: String; EditEnglish: Boolean);
+Var
+  SavedLanguage, LanguagePath: String;
+Begin
+  Language.AddIgnoredIdentifier('Form1.Caption');
+  Language.AddIgnoredIdentifier('Form2.Caption');
+  Language.AddIgnoredIdentifier('Form2.Label11.Caption');
+  Language.AddIgnoredIdentifier('Form3.StringGrid1.Column[5]');
+  Language.AddIgnoredIdentifier('Form3.StringGrid1.Column[6]');
+  Language.AddIgnoredIdentifier('Form4.Caption');
+  Language.AddIgnoredIdentifier('Form4.Button3.Caption');
+  Language.AddIgnoredIdentifier('Form4.ComboBox1.Items');
+  Language.AddIgnoredIdentifier('Form5.Label3.Caption');
+  Language.AddIgnoredIdentifier('Form5.CheckListBox1.Items');
+  Language.AddIgnoredIdentifier('Form6.Label1.Caption');
+  Language.AddIgnoredIdentifier('Form6.Label3.Caption');
+  Language.AddIgnoredIdentifier('Form7.Button3.Caption');
+  Language.AddIgnoredIdentifier('Form7.Button4.Caption');
+  Language.AddIgnoredIdentifier('Form7.Button5.Caption');
+  Language.AddIgnoredIdentifier('Form8.ComboBox1.Items');
+
+  If EditEnglish Then Begin
+    Language.AskNameChanges := True;
+    Language.DeleteUnusedItems := True;
+    Try
+      ApplyLanguage(ExtractFilePath(Application.ExeName) + EnglishLanguageFile);
+    Finally
+      Language.AskNameChanges := False;
+      Language.DeleteUnusedItems := False;
+    End;
+  End
+  Else If Filename <> '' Then Begin
+    ApplyLanguage(ExpandFileNameUTF8(Filename));
+  End
+  Else Begin
+    SavedLanguage := IniPropStorage1.ReadString('Language', EnglishLanguageFile);
+    If (SavedLanguage <> ExtractFileName(SavedLanguage)) Or
+      (Not SameText(Copy(SavedLanguage, 1, Length(LanguageFilePrefix)), LanguageFilePrefix)) Or
+      (Not SameText(ExtractFileExt(SavedLanguage), LanguageFileExtension)) Then Begin
+      ShowMessage(Format(RF_LanguageUnavailable, [SavedLanguage]));
+      Exit;
+    End;
+    LanguagePath := ExtractFilePath(Application.ExeName) + SavedLanguage;
+    If FileExistsUTF8(LanguagePath) Then
+      ApplyLanguage(LanguagePath)
+    Else If Not SameText(SavedLanguage, EnglishLanguageFile) Then
+      ShowMessage(Format(RF_LanguageUnavailable, [SavedLanguage]));
+  End;
+End;
+
+Procedure TForm1.ApplyLanguage(Const Filename: String);
+Var
+  EnglishPath: String;
+Begin
+  If CompareFilenames(Filename, Language.CurrentLanguage) = 0 Then Exit;
+  EnglishPath := ExtractFilePath(Application.ExeName) + EnglishLanguageFile;
+  // Fill missing entries from English, not from the previously active translation.
+  If CompareFilenames(Filename, EnglishPath) <> 0 Then
+    Language.CurrentLanguage := EnglishPath;
+  Language.CurrentLanguage := Filename;
+  Form2.UpdateLanguage;
+  RefreshDatabaseCaption();
+  RefreshDataSetButtons();
+  If StringGrid1.RowCount > StringGrid1.FixedRows Then
+    StringGrid1.AutoSizeColumns;
+  If StatusBar1.Panels[0].Text <> '' Then
+    RefreshStatusBar();
 End;
 
 Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
@@ -245,7 +313,7 @@ Procedure TForm1.MenuItem11Click(Sender: TObject);
 Begin
   // Merge Other Database into actual
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
   If OpenDialog1.Execute Then Begin
@@ -263,7 +331,7 @@ Begin
     Clipboard.AsText := StringGrid1.Cells[IndexUserName, SelectedRow];
   End
   Else Begin
-    showmessage('Error, nothing selected.');
+    ShowMessage(R_NothingSelected);
   End;
 End;
 
@@ -271,7 +339,7 @@ Procedure TForm1.MenuItem14Click(Sender: TObject);
 Begin
   // User Management
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
   form5.InitData(fDataBase);
@@ -288,21 +356,37 @@ Begin
     Clipboard.AsText := fLoadedDataSets[SelectedRow - 1].PlattformURL;
   End
   Else Begin
-    showmessage('Error, nothing selected.');
+    ShowMessage(R_NothingSelected);
   End;
 End;
 
 Procedure TForm1.MenuItem17Click(Sender: TObject);
+Var
+  LanguageDirectory, ActiveLanguage, LanguageFile: String;
 Begin
   // Options
   form8.CheckBox1.Checked := IniPropStorage1.ReadBoolean('AdjustWidthAfterSearch', true);
   form8.Edit6.text := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
   form8.Edit7.text := IniPropStorage1.ReadString('PORT', '8444');
   form8.Init(fUser);
+  LanguageDirectory := ExtractFilePath(Application.ExeName);
+  ActiveLanguage := Language.CurrentLanguage;
+  If ActiveLanguage = '' Then
+    ActiveLanguage := LanguageDirectory + EnglishLanguageFile;
+  Form8.LoadLanguages(LanguageDirectory, ActiveLanguage);
   If form8.ShowModal = mrOK Then Begin
     IniPropStorage1.WriteBoolean('AdjustWidthAfterSearch', form8.CheckBox1.Checked);
     IniPropStorage1.WriteString('URL', form8.Edit6.text);
     IniPropStorage1.WriteString('PORT', form8.Edit7.text);
+    LanguageFile := Form8.SelectedLanguageFile;
+    If (LanguageFile <> '') And (CompareFilenames(LanguageFile, ActiveLanguage) <> 0) Then Begin
+      If FileExistsUTF8(LanguageFile) Or SameText(ExtractFileName(LanguageFile), EnglishLanguageFile) Then Begin
+        ApplyLanguage(LanguageFile);
+        IniPropStorage1.WriteString('Language', ExtractFileName(LanguageFile));
+      End
+      Else
+        ShowMessage(Format(RF_LanguageUnavailable, [LanguageFile]));
+    End;
   End;
 End;
 
@@ -313,25 +397,25 @@ Var
 Begin
   // Merge Other Database into actual
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  pw := PasswordBox('', 'Please enter password for server:');
+  pw := PasswordBox('', R_ServerPassword);
   If trim(pw) = '' Then Begin
-    showmessage('Error, invalid password.');
+    ShowMessage(R_InvalidPassword);
   End;
   url := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
   Port := IniPropStorage1.ReadString('PORT', '8444');
   If Not Login(url, Port, ClientID, fUser, pw) Then Begin
-    showmessage('Failed to login as : ' + fUser);
+    ShowMessage(Format(RF_LoginAsFailed, [fUser]));
   End;
   m := TMemoryStream.Create;
   m.LoadFromFile(IniPropStorage1.ReadString('LastDatabase', ''));
   If SendDB(m) Then Begin
-    showmessage('Done.');
+    ShowMessage(R_Done);
   End
   Else Begin
-    showmessage('Failed to upload database.');
+    ShowMessage(R_UploadFailed);
   End;
   m.free;
   logout;
@@ -345,29 +429,29 @@ Var
 Begin
   // Merge Other Database into actual
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  If (SecureDBIsSaved('Merge, without save can result in loosing changes. Do you really want to merge now ?') = rCancel) Then Begin
+  If SecureDBIsSaved(R_MergeWithoutSave) = rCancel Then Begin
     // rOK und rIgnore führen dazu dass es weiter geht ..
     exit;
   End;
   // Download DB From Server
-  pw := PasswordBox('', 'Please enter password for server:');
+  pw := PasswordBox('', R_ServerPassword);
   If trim(pw) = '' Then Begin
-    showmessage('Error, invalid password.');
+    ShowMessage(R_InvalidPassword);
     exit;
   End;
   url := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
   Port := IniPropStorage1.ReadString('PORT', '8444');
   If Not Login(url, Port, ClientID, fUser, pw) Then Begin
-    showmessage('Failed to login as : ' + fUser);
+    ShowMessage(Format(RF_LoginAsFailed, [fUser]));
     exit;
   End;
   m := RequestaDBAndDownloadIt(dummy);
   Logout;
   If Not assigned(m) Then Begin
-    showmessage('Error, unable to download database.');
+    ShowMessage(R_DownloadFailed);
     exit;
   End;
   tmpdbname := GetTempFileName();
@@ -392,7 +476,7 @@ Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
 Var
   i: Integer;
 Begin
-  If (SecureDBIsSaved('Closing, without save will result in loosing all changes. Do you really want to close now ?') = rCancel) Then Begin
+  If SecureDBIsSaved(R_CloseWithoutSave) = rCancel Then Begin
     CanClose := false;
     exit;
   End;
@@ -430,7 +514,7 @@ End;
 Procedure TForm1.MenuItem2Click(Sender: TObject);
 Begin
   // Open Database
-  If SecureDBIsSaved('Open a new Database without storing the old one will result in data loss, would you really want to proceed ?') = rCancel Then Begin
+  If SecureDBIsSaved(R_OpenWithoutSave) = rCancel Then Begin
     exit;
   End;
   If OpenDialog1.Execute Then Begin
@@ -443,17 +527,17 @@ Var
   pw: TUser;
 Begin
   // New Database
-  If SecureDBIsSaved('New Database without storing the old one will result in data loss, would you really want to proceed ?') = rCancel Then Begin
+  If SecureDBIsSaved(R_NewWithoutSave) = rCancel Then Begin
     exit;
   End;
   If SaveDialog1.Execute Then Begin
     If FileExists(SaveDialog1.FileName) Then Begin
-      showmessage('Error, file already exists, please choose a other filename.');
+      ShowMessage(R_FileAlreadyExists);
       exit;
     End;
     pw := PromptPassword(SaveDialog1.FileName, '');
     If pw.Password = '' Then Begin
-      showmessage('You entered a invalid password.');
+      ShowMessage(R_InvalidNewDatabasePassword);
     End
     Else Begin
       fDataBase.Clear(pw.Password);
@@ -461,7 +545,7 @@ Begin
       If fDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
         ClearAndFree(pw.Password);
         IniPropStorage1.WriteString('LastDatabase', SaveDialog1.Filename);
-        caption := 'Connected as ' + pw.UserName + ' to: ' + ExtractFileNameOnly(SaveDialog1.Filename);
+        SetDatabaseCaption(pw.UserName, SaveDialog1.Filename);
         Application.Title := 'PWM: ' + ExtractFileNameOnly(SaveDialog1.Filename);
       End
       Else Begin
@@ -478,14 +562,14 @@ Var
 Begin
   // Add
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  form2.Init('Add', GetEmptyDataSet(), false, false);
+  form2.Init(R_Add, GetEmptyDataSet(), false, false);
   If form2.Showmodal = mrOK Then Begin
     d := form2.GetData();
     If Not fDataBase.AddDataSet(d, false) Then Begin
-      Showmessage('Error could not store dataset into database.');
+      ShowMessage(R_StoreDataSetFailed);
     End;
     For i := 0 To high(fLoadedDataSets) Do Begin
       ClearAndFree(fLoadedDataSets[i].Password);
@@ -504,14 +588,14 @@ Var
 Begin
   // Save
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
   s := IniPropStorage1.ReadString('LastDatabase', '');
   If FileExists(s) Then Begin
     pw := PromptPassword(s, fUser, false);
     If fDataBase.SaveToFile(S, pw) Then Begin
-      showmessage('Save done.');
+      ShowMessage(R_SaveDone);
     End
     Else Begin
       ShowMessage(fDataBase.LastError);
@@ -529,17 +613,17 @@ Var
 Begin
   // Save As
   If Not fDataBase.Connected Then Begin
-    showmessage('Error, no valid database loaded.');
+    ShowMessage(R_NoValidDatabase);
     exit;
   End;
   If SaveDialog1.Execute Then Begin
     pw := PromptPassword(SaveDialog1.FileName, fUser, false);
     fDataBase.FlushData(); // Sicherstellen, das die DB auch wirklich gespeichert wird
     If fDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
-      caption := 'Connected as ' + pw.UserName + ' to: ' + ExtractFileNameOnly(SaveDialog1.Filename);
+      SetDatabaseCaption(pw.UserName, SaveDialog1.Filename);
       IniPropStorage1.WriteString('LastDatabase', SaveDialog1.FileName);
       ClearAndFree(PW.Password);
-      showmessage('Save done.');
+      ShowMessage(R_SaveDone);
     End
     Else Begin
       ShowMessage(fDataBase.LastError);
@@ -569,7 +653,7 @@ Var
 Begin
   // Edit
   If SelectedRow <> -1 Then Begin
-    form2.Init('Edit', fLoadedDataSets[SelectedRow - 1], true, false);
+    form2.Init(R_Edit, fLoadedDataSets[SelectedRow - 1], true, false);
     Case form2.Showmodal Of
       mrOK: Begin
           d := form2.GetData();
@@ -627,7 +711,7 @@ Begin
       End;
     End;
     If fDataBase.Modified Then Begin
-      If ID_NO = Application.MessageBox(Pchar(Msg), 'Warning', MB_YESNO Or MB_ICONWARNING) Then Begin
+      If ID_NO = Application.MessageBox(PChar(Msg), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING) Then Begin
         result := rCancel;
       End
       Else Begin
@@ -672,7 +756,7 @@ Begin
       form4.Edit1.Text := '';
       form4.ComboBox1.Enabled := EnableUserSelection;
     End;
-    form4.caption := 'Please enter password for: ' + ExtractFileNameOnly(Database);
+    form4.Caption := Format(RF_PasswordPrompt, [ExtractFileNameOnly(Database)]);
     If Form4.ShowModal = mrOK Then Begin
       If trim(form4.Edit1.Text) <> '' Then retry := false;
       result.UserName := form4.ComboBox1.Text;
@@ -702,9 +786,8 @@ Begin
   For i := 0 To high(fLoadedDataSets) Do Begin
     StringGrid1.Cells[IndexDescription, i + 1] := fLoadedDataSets[i].Description;
     StringGrid1.Cells[IndexUserName, i + 1] := fLoadedDataSets[i].UserName;
-    StringGrid1.Cells[IndexPassword, i + 1] := 'Copy';
-    StringGrid1.Cells[IndexUrl, i + 1] := 'Open';
   End;
+  RefreshDataSetButtons();
   StringGrid1.AutoSizeColumns;
   If IniPropStorage1.ReadBoolean('AdjustWidthAfterSearch', true) Then Begin
     w := 0;
@@ -721,9 +804,34 @@ Begin
   RefreshStatusBar();
 End;
 
+Procedure TForm1.RefreshDataSetButtons;
+Var
+  Row: Integer;
+Begin
+  For Row := StringGrid1.FixedRows To StringGrid1.RowCount - 1 Do Begin
+    StringGrid1.Cells[IndexPassword, Row] := R_Copy;
+    StringGrid1.Cells[IndexUrl, Row] := R_Open;
+  End;
+End;
+
 Procedure TForm1.RefreshStatusBar;
 Begin
-  StatusBar1.Panels[0].Text := inttostr(StringGrid1.RowCount - 1) + ' entries';
+  StatusBar1.Panels[0].Text := Format(RF_EntryCount, [StringGrid1.RowCount - 1]);
+End;
+
+Procedure TForm1.SetDatabaseCaption(Const UserName, Filename: String);
+Begin
+  fCaptionUser := UserName;
+  fCaptionDatabase := ExtractFileNameOnly(Filename);
+  RefreshDatabaseCaption();
+End;
+
+Procedure TForm1.RefreshDatabaseCaption;
+Begin
+  If fDataBase.Connected Then
+    Caption := Format(RF_ConnectedAs, [fCaptionUser, fCaptionDatabase])
+  Else
+    Caption := R_NoDatabaseLoaded;
 End;
 
 Procedure TForm1.MergeDataBase(Const DatabaseFilename: String);
@@ -746,7 +854,7 @@ Begin
     End;
     // TODO: Das gibt so noch eine komische Fehlermeldung, wenn der User kein Admin ist, evtl umstellen.
     If msg <> '' Then Begin
-      msg := 'The Following datasets are alredy existed, but the user didn''t have access rights to it. The rights are now extended, but the content was not changed. Please repeat merge process.' + LineEnding + msg;
+      msg := Format(RF_MergeRightsExtended, [msg]);
     End;
     setlength(Form3.DataSetsToAdd, 0);
     For i := 0 To high(form3.DataSetsToOverwrite) Do Begin
@@ -786,7 +894,7 @@ Begin
       fDataBase.Clear('');
       If fDataBase.LoadFromFile(FileName, pw) Then Begin
         fUser := PW.UserName;
-        caption := 'Connected as ' + pw.UserName + ' to: ' + ExtractFileNameOnly(Filename);
+        SetDatabaseCaption(pw.UserName, Filename);
         IniPropStorage1.WriteString('LastDatabase', Filename);
         ClearAndFree(pw.Password);
         Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
@@ -795,10 +903,10 @@ Begin
       Else Begin
         fUser := ''; // Die DB ist nicht geladen
         If fDataBase.LastError <> '' Then Begin
-          showmessage('Error, ' + fDataBase.LastError);
+          ShowMessage(Format(RF_Error, [fDataBase.LastError]));
         End
         Else Begin
-          showmessage('Error, could not load: ' + ExtractFileNameOnly(Filename));
+          ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(Filename)]));
         End;
       End;
     End;

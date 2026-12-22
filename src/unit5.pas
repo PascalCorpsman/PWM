@@ -67,7 +67,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit6, unit7, LCLType;
+Uses unit6, unit7, LCLType, ulanguage;
 
 { TForm5 }
 
@@ -87,7 +87,7 @@ End;
 Procedure TForm5.Button1Click(Sender: TObject);
 Begin
   // Add User
-  form6.Label1.Caption := 'Enter password for: ' + label3.caption;
+  form6.Label1.Caption := Format(RF_EnterPasswordFor, [Label3.Caption]);
   form6.Edit1.Text := '';
   form6.Edit2.Text := '';
   form6.Edit3.Text := '';
@@ -106,7 +106,7 @@ End;
 Procedure TForm5.Button3Click(Sender: TObject);
 Begin
   If ListBox1.ItemIndex = -1 Then Begin
-    showmessage('Error, no user selected.');
+    ShowMessage(R_NoUserSelected);
     exit;
   End;
   If fDatabase.delUser(ListBox1.Items[ListBox1.ItemIndex], CheckBox1.Checked) Then Begin
@@ -144,7 +144,7 @@ Var
 Begin
   // Remove Rights
   If ListBox1.ItemIndex = -1 Then Begin
-    showmessage('Error, no user selected.');
+    ShowMessage(R_NoUserSelected);
     exit;
   End;
   c := 0;
@@ -155,11 +155,11 @@ Begin
     End;
   End;
   If c = 0 Then Begin
-    showmessage('Error, no datasets to edit selected.');
+    ShowMessage(R_NoDataSetsSelected);
     exit;
   End;
   If ListBox1.Items[ListBox1.ItemIndex] = Label3.Caption Then Begin
-    If ID_no = application.MessageBox('Removing rights for current user.' + LineEnding + LineEnding + 'Datasets will instant not accessable anymore. Proceed ?', 'Warning', mb_yesno Or mb_iconwarning) Then Begin
+    If ID_no = Application.MessageBox(PChar(R_RemoveOwnRights), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING) Then Begin
       exit;
     End;
   End;
@@ -175,7 +175,7 @@ Begin
     End;
   End;
   If s <> '' Then Begin
-    ShowMessage('The user access rights could not be removed from:' + LineEnding + s);
+    ShowMessage(Format(RF_RemoveRightsFailed, [s]));
   End;
   i := ListBox1.ItemIndex;
   InitData(fDatabase);
@@ -188,7 +188,7 @@ Var
 Begin
   // Add Rights
   If ListBox1.ItemIndex = -1 Then Begin
-    showmessage('Error, no user selected.');
+    ShowMessage(R_NoUserSelected);
     exit;
   End;
   c := 0;
@@ -199,7 +199,7 @@ Begin
     End;
   End;
   If c = 0 Then Begin
-    showmessage('Error, no datasets to edit selected.');
+    ShowMessage(R_NoDataSetsSelected);
     exit;
   End;
   For i := 0 To high(fDatasets) Do Begin
@@ -224,7 +224,7 @@ Begin
     u.Password := form7.Edit1.Text;
     u.UserName := fDataBase.AktualUser;
     If fDatabase.ChangePassword(u, form7.Edit2.Text) Then Begin
-      showmessage('Successfully changed password.');
+      ShowMessage(R_PasswordChanged);
     End
     Else Begin
       showmessage(fDatabase.LastError);

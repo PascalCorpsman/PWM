@@ -69,6 +69,7 @@ Type
     fStoredData, fStoredData2: TDataSet;
     Procedure InitSpecialCharacters;
   public
+    Procedure UpdateLanguage;
     Procedure Init(aCaption: String; Const DataSet: TDataSet; ShowDelete, ReadOnly: Boolean);
     Procedure Init_second(Const DataSet: TDataSet; ReadOnly: Boolean);
     Function GetData(): TDataSet;
@@ -82,7 +83,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  LCLType;
+  LCLType, ulanguage;
 
 Const
   SpecialCharacters: Set Of Char = ['(', ')', '[', ']', '!', '.', '?', '@', '#', '^', '&', '+', '-', '*', '%', '/', '\', '_', '=', '>', '<', '~', '$', '|'];
@@ -175,6 +176,14 @@ End;
 Procedure TForm2.Edit4Change(Sender: TObject);
 Begin
   label11.caption := format('[%d]', [length(edit4.text)]);
+End;
+
+Procedure TForm2.UpdateLanguage;
+Begin
+  CheckGroup1.Items[0] := R_Letters;
+  CheckGroup1.Items[1] := R_SpecialCharacters;
+  CheckGroup1.Items[2] := R_Numbers;
+  CheckGroup1.Items[3] := R_OnlyUppercase;
 End;
 
 Procedure TForm2.Init(aCaption: String; Const DataSet: TDataSet; ShowDelete,

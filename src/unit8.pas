@@ -31,9 +31,11 @@ Type
     Button11: TButton;
     Button2: TButton;
     CheckBox1: TCheckBox;
+    ComboBox1: TComboBox;
     Edit6: TEdit;
     Edit7: TEdit;
     GroupBox2: TGroupBox;
+    Label1: TLabel;
     Label6: TLabel;
     Label7: TLabel;
     Procedure Button10Click(Sender: TObject);
@@ -42,9 +44,12 @@ Type
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
   private
     fUser: String;
+    fLanguageFiles: Array Of String;
 
   public
     Procedure Init(aUser: String);
+    Procedure LoadLanguages(Const Directory, ActiveLanguage: String);
+    Function SelectedLanguageFile: String;
 
   End;
 
@@ -57,7 +62,7 @@ Implementation
 
 { TForm8 }
 
-Uses usslconnector, upwm, LCLType;
+Uses usslconnector, upwm, LCLType, LazFileUtils, ulanguage, unit1;
 
 Procedure TForm8.FormCreate(Sender: TObject);
 Begin
@@ -75,16 +80,77 @@ Begin
   fuser := aUser;
 End;
 
+Procedure TForm8.LoadLanguages(Const Directory, ActiveLanguage: String);
+Var
+  Search: TSearchRec;
+  Files: TStringList;
+  Code, DisplayName: String;
+  i: Integer;
+Begin
+  Files := TStringList.Create;
+  Try
+    Files.Sorted := True;
+    If FindFirstUTF8(Directory + LanguageFileMask, faAnyFile, Search) = 0 Then Begin
+      Try
+        Repeat
+          If ((Search.Attr And faDirectory) = 0) And
+            (Length(Search.Name) > Length(LanguageFilePrefix) + Length(LanguageFileExtension)) And
+            (Not SameText(Search.Name, EnglishLanguageFile)) Then
+            Files.Add(Search.Name);
+        Until FindNextUTF8(Search) <> 0;
+      Finally
+        FindCloseUTF8(Search);
+      End;
+    End;
+
+    SetLength(fLanguageFiles, Files.Count + 1);
+    fLanguageFiles[0] := Directory + EnglishLanguageFile;
+    ComboBox1.Items.BeginUpdate;
+    Try
+      ComboBox1.Items.Clear;
+      ComboBox1.Items.Add('English');
+      For i := 0 To Files.Count - 1 Do Begin
+        Code := Copy(ChangeFileExt(Files[i], ''), Length(LanguageFilePrefix) + 1, MaxInt);
+        If SameText(Code, 'de') Then
+          DisplayName := 'Deutsch'
+        Else
+          DisplayName := Code;
+        fLanguageFiles[i + 1] := Directory + Files[i];
+        ComboBox1.Items.Add(DisplayName);
+      End;
+    Finally
+      ComboBox1.Items.EndUpdate;
+    End;
+    ComboBox1.ItemIndex := -1;
+    For i := 0 To High(fLanguageFiles) Do Begin
+      If CompareFilenames(fLanguageFiles[i], ActiveLanguage) = 0 Then Begin
+        ComboBox1.ItemIndex := i;
+        Break;
+      End;
+    End;
+  Finally
+    Files.Free;
+  End;
+End;
+
+Function TForm8.SelectedLanguageFile: String;
+Begin
+  If ComboBox1.ItemIndex < 0 Then
+    Result := ''
+  Else
+    Result := fLanguageFiles[ComboBox1.ItemIndex];
+End;
+
 Procedure TForm8.Button10Click(Sender: TObject);
 Var
   pw: String;
 Begin
-  pw := PasswordBox('', 'Please enter password for server:');
+  pw := PasswordBox('', R_ServerPassword);
   If trim(pw) = '' Then Begin
-    showmessage('Error, invalid password.');
+    ShowMessage(R_InvalidPassword);
   End;
   If Login(edit6.text, edit7.text, ClientID, fuser, pw) Then Begin
-    showmessage('Successfully logged in as: ' + fuser);
+    ShowMessage(Format(RF_LoginSucceeded, [fUser]));
   End;
   logout;
 End;
@@ -93,28 +159,28 @@ Procedure TForm8.Button11Click(Sender: TObject);
 Var
   OldPW, NewPW: String;
 Begin
-  OldPW := PasswordBox('Old password', 'Please enter old password');
+  OldPW := PasswordBox(R_OldPassword, R_EnterOldPassword);
   If OldPW = '' Then exit;
-  NewPW := PasswordBox('New password', 'Please enter New password');
+  NewPW := PasswordBox(R_NewPassword, R_EnterNewPassword);
   If NewPW = '' Then exit;
   If OldPW = NewPW Then Begin
-    showmessage('Error, no change.');
+    ShowMessage(R_NoChange);
     exit;
   End;
   If trim(NewPW) = '' Then Begin
-    showmessage('Error, new password is only space empty.');
+    ShowMessage(R_WhitespacePassword);
     exit;
   End;
   If Login(Edit6.text, edit7.text, ClientID, fuser, OldPW) Then Begin
     If SetPassword(NewPW) Then Begin
-      showmessage('Password change succeed.');
+      ShowMessage(R_ServerPasswordChanged);
     End
     Else Begin
-      showmessage('Failed to set new password.');
+      ShowMessage(R_ServerPasswordChangeFailed);
     End;
   End
   Else Begin
-    showmessage('Login failed.');
+    ShowMessage(R_LoginFailed);
   End;
   Logout;
 End;

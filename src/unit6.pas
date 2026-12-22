@@ -55,7 +55,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses LCLType;
+Uses LCLType, ulanguage;
 
 { TForm6 }
 
@@ -81,7 +81,7 @@ End;
 
 Procedure TForm6.Edit2Change(Sender: TObject);
 Begin
-  label3.caption := 'Enter password for ' + edit2.text + ':';
+  Label3.Caption := Format(RF_EnterNewUserPassword, [Edit2.Text]);
 End;
 
 Procedure TForm6.Button2Click(Sender: TObject);
@@ -95,7 +95,7 @@ Begin
   Else Begin
     ur := urAdminRights;
   End;
-  pw2 := PasswordBox('Password verification', 'Please repeat password for user: ' + Edit2.Text);
+  pw2 := PasswordBox(R_PasswordVerification, Format(RF_RepeatUserPassword, [Edit2.Text]));
   If pw2 = Edit3.Text Then Begin
     If fDatabase.addUser(Edit1.Text, Edit2.Text, edit3.text, ur) Then Begin
       modalresult := mrOK;
@@ -105,7 +105,7 @@ Begin
     End;
   End
   Else Begin
-    Showmessage('Error, password verification differs from first given password, no change.');
+    ShowMessage(R_PasswordVerificationFailed);
   End;
 End;
 

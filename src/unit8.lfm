@@ -1,20 +1,20 @@
 object Form8: TForm8
   Left = 324
-  Height = 225
+  Height = 259
   Top = 107
   Width = 260
   Caption = 'Form8'
-  ClientHeight = 225
+  ClientHeight = 259
   ClientWidth = 260
   KeyPreview = True
   Position = poScreenCenter
-  LCLVersion = '4.99.0.0'
+  LCLVersion = '5.99.0.0'
   OnCreate = FormCreate
   OnKeyDown = FormKeyDown
   object Button1: TButton
     Left = 8
     Height = 25
-    Top = 184
+    Top = 218
     Width = 75
     Anchors = [akLeft, akBottom]
     Caption = 'Abort'
@@ -24,7 +24,7 @@ object Form8: TForm8
   object Button2: TButton
     Left = 173
     Height = 25
-    Top = 184
+    Top = 218
     Width = 75
     Anchors = [akRight, akBottom]
     Caption = 'OK'
@@ -33,7 +33,7 @@ object Form8: TForm8
   end
   object CheckBox1: TCheckBox
     Left = 16
-    Height = 21
+    Height = 20
     Top = 8
     Width = 206
     Caption = 'Autoadjust width after search'
@@ -100,5 +100,22 @@ object Form8: TForm8
       TabOrder = 3
       OnClick = Button11Click
     end
+  end
+  object Label1: TLabel
+    Left = 8
+    Height = 16
+    Top = 184
+    Width = 56
+    Caption = 'Language'
+  end
+  object ComboBox1: TComboBox
+    Left = 88
+    Height = 30
+    Top = 176
+    Width = 160
+    Anchors = [akTop, akLeft, akRight]
+    ItemHeight = 0
+    Style = csDropDownList
+    TabOrder = 4
   end
 end
