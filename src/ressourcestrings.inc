@@ -51,6 +51,7 @@ Resourcestring
   R_Letters = 'Letters';
   R_SpecialCharacters = 'Special charactes';
   R_Numbers = 'Numbers';
+  RF_InvalidPasswordLength = 'Error, the password length has to be between 1 and %d.';
   R_NoPasswordCharacters = 'No characters match the password generator settings.';
   RF_CryptoRandomFailed = 'The operating system could not provide secure random data (%s).';
   R_CryptoRandomEmpty = 'The operating system returned no secure random data.';

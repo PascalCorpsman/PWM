@@ -83,7 +83,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  LCLType, ulanguage, upwmcrypto;
+  LCLType, LazUTF8, ulanguage, upwmcrypto;
 
 Const
   SpecialCharacters: Set Of Char = ['(', ')', '[', ']', '!', '.', '?', '@', '#', '^', '&', '+', '-', '*', '%', '/', '\', '_', '=', '>', '<', '~', '$', '|'];
@@ -120,6 +120,8 @@ Begin
 End;
 
 Procedure TForm2.Button1Click(Sender: TObject);
+Type
+  TCharSet = Set Of Char;
 Const
   Letters: Set Of Char = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
   'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
@@ -130,20 +132,37 @@ Const
   , '5', 'S' // Fünf, großes s
   , '2', 'Z' // Zwei, goßes z
   ];
+  MaxLen = 1024;
 Var
   c: Char;
-  chars: Array Of Char;
-  available, alphabet: Set Of Char;
-  res: String;
+  chars: Array Of String; // Sonderzeichen wie § oder ä bestehen in UTF-8 aus mehreren Bytes
+  available, alphabet, special: TCharSet;
+  specialchars, res, s: String;
   i, len: integer;
-Begin
-  available := [];
-  If CheckGroup1.Checked[0] Then available := available + Letters;
-  If CheckGroup1.Checked[1] Then Begin
-    For i := 1 To length(Edit7.Text) Do Begin
-      available := available + [Edit7.Text[i]];
-    End;
+
+  Function GroupMissing(Const Group: TCharSet): Boolean; // True, wenn aus Group etwas zur Auswahl steht, aber nichts davon in res ist
+  Var
+    r: Char;
+  Begin
+    result := (Group * available) <> [];
+    For r In res Do
+      If r In Group Then result := false;
   End;
+
+Begin
+  len := StrToIntDef(trim(Edit5.Text), 0);
+  If (len < 1) Or (len > MaxLen) Then Begin
+    ShowMessage(Format(RF_InvalidPasswordLength, [MaxLen]));
+    exit;
+  End;
+  specialchars := '';
+  special := [];
+  If CheckGroup1.Checked[1] Then specialchars := Edit7.Text;
+  If CheckGroup1.Checked[3] Then specialchars := UTF8UpperCase(specialchars);
+  For c In specialchars Do
+    include(special, c);
+  available := special;
+  If CheckGroup1.Checked[0] Then available := available + Letters;
   If CheckGroup1.Checked[2] Then available := available + Numbers;
   If CheckBox1.Checked Then available := available - AmbigiusChars;
   If CheckGroup1.Checked[3] Then Begin
@@ -156,25 +175,33 @@ Begin
   chars := Nil;
   // Die Grundmenge in ein Array verwandeln
   For c In available Do Begin
+    If c >= #128 Then continue; // Nur ein Teil eines Zeichens
     setlength(chars, length(chars) + 1);
     chars[high(chars)] := c;
+  End;
+  For i := 1 To UTF8Length(specialchars) Do Begin
+    s := UTF8Copy(specialchars, i, 1);
+    If s[1] < #128 Then continue;
+    setlength(chars, length(chars) + 1);
+    chars[high(chars)] := s;
   End;
   If Length(chars) = 0 Then Begin
     ShowMessage(R_NoPasswordCharacters);
     Exit;
   End;
-  len := StrToIntDef(Edit5.Text, 1);
-  If len < 0 Then len := 0;
-  SetLength(res, len);
-  For i := 1 To len Do
-    res[i] := chars[CryptoRandomIndex(Length(chars))];
+  // So lange würfeln bis aus jeder gewählten Gruppe mindestens ein Zeichen vorkommt
+  Repeat
+    res := '';
+    For i := 1 To len Do
+      res := res + chars[CryptoRandomIndex(Length(chars))];
+  Until (len < 3) Or Not (GroupMissing(Letters) Or GroupMissing(special) Or GroupMissing(Numbers));
   edit4.text := res;
   Edit4Change(Nil);
 End;
 
 Procedure TForm2.Edit4Change(Sender: TObject);
 Begin
-  label11.caption := format('[%d]', [length(edit4.text)]);
+  label11.caption := format('[%d]', [UTF8Length(edit4.text)]);
 End;
 
 Procedure TForm2.UpdateLanguage;
