@@ -19,7 +19,7 @@ Unit Unit4;
 Interface
 
 Uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, upwm;
 
 Type
 
@@ -33,6 +33,7 @@ Type
     Edit1: TEdit;
     Label1: TLabel;
     Label2: TLabel;
+    Label3: TLabel;
     Procedure Button3MouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
     Procedure Button3MouseUp(Sender: TObject; Button: TMouseButton;
@@ -44,7 +45,11 @@ Type
   private
 
   public
-
+    (*
+     * Fragt das Passwort ab, bei Abbruch ist result.Password leer
+     * aHint = Meldung die im Dialog angezeigt wird, z.B. weil das letzte Passwort falsch war
+     *)
+    Function Execute(aCaption, aHint: String; Const Users: TStrings; UserToPreselect: String; EnableUserSelection: Boolean): TUser;
   End;
 
 Var
@@ -52,7 +57,7 @@ Var
 
 Implementation
 
-Uses upwm, LCLType;
+Uses LCLType, math, ulanguage;
 
 {$R *.lfm}
 
@@ -77,10 +82,36 @@ Begin
   SenderFormWhereMouseIs(self);
 End;
 
+Function TForm4.Execute(aCaption, aHint: String; Const Users: TStrings;
+  UserToPreselect: String; EnableUserSelection: Boolean): TUser;
+Begin
+  result.UserName := '';
+  result.Password := '';
+  caption := aCaption;
+  ComboBox1.Items.Assign(Users);
+  ComboBox1.ItemIndex := max(0, Users.IndexOf(UserToPreselect));
+  ComboBox1.Enabled := EnableUserSelection And (Users.Count > 1);
+  Repeat
+    label3.Caption := aHint;
+    Edit1.Text := ''; // Es darf nie eine frühere Eingabe übrig bleiben
+    Edit1.PasswordChar := '*';
+    ActiveControl := Edit1;
+    If ShowModal <> mrOK Then break;
+    If Edit1.Text <> '' Then Begin
+      result.UserName := Users[ComboBox1.ItemIndex];
+      result.Password := Edit1.Text;
+    End;
+    aHint := R_NoPasswordSet;
+  Until result.Password <> '';
+  Edit1.Text := '';
+End;
+
 Procedure TForm4.Edit1KeyPress(Sender: TObject; Var Key: char);
 Begin
-  If key = #13 Then Button1.Click;
-  If key = #27 Then Button2.Click;
+  If key = #13 Then Begin
+    key := #0;
+    Button1.Click;
+  End;
 End;
 
 Procedure TForm4.Button3MouseDown(Sender: TObject; Button: TMouseButton;

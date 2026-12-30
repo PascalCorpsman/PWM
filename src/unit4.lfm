@@ -1,11 +1,11 @@
 object Form4: TForm4
   Left = 322
-  Height = 107
+  Height = 149
   Top = 131
   Width = 473
   BorderIcons = [biSystemMenu]
   Caption = 'Form4'
-  ClientHeight = 107
+  ClientHeight = 149
   ClientWidth = 473
   KeyPreview = True
   Position = poScreenCenter
@@ -46,13 +46,12 @@ object Form4: TForm4
     EchoMode = emPassword
     PasswordChar = '*'
     TabOrder = 0
-    Text = 'Edit1'
     OnKeyPress = Edit1KeyPress
   end
   object Button1: TButton
     Left = 304
     Height = 25
-    Top = 72
+    Top = 116
     Width = 75
     Caption = 'OK'
     ModalResult = 1
@@ -61,7 +60,7 @@ object Form4: TForm4
   object Button2: TButton
     Left = 389
     Height = 25
-    Top = 72
+    Top = 116
     Width = 75
     Caption = 'Cancel'
     ModalResult = 2
@@ -77,5 +76,17 @@ object Form4: TForm4
     TabOrder = 4
     OnMouseDown = Button3MouseDown
     OnMouseUp = Button3MouseUp
+  end
+  object Label3: TLabel
+    Left = 72
+    Height = 36
+    Top = 74
+    Width = 392
+    AutoSize = False
+    Caption = 'Label3'
+    Font.Color = clRed
+    ParentColor = False
+    ParentFont = False
+    WordWrap = True
   end
 end

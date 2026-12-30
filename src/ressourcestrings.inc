@@ -22,12 +22,12 @@ Resourcestring
   R_Done = 'Done.';
   R_UploadFailed = 'Failed to upload database.';
   R_DownloadFailed = 'Error, unable to download database.';
-  R_MergeWithoutSave = 'Merge, without save can result in loosing changes. Do you really want to merge now ?';
-  R_CloseWithoutSave = 'Closing, without save will result in loosing all changes. Do you really want to close now ?';
-  R_OpenWithoutSave = 'Open a new Database without storing the old one will result in data loss, would you really want to proceed ?';
-  R_NewWithoutSave = 'New Database without storing the old one will result in data loss, would you really want to proceed ?';
+  R_MergeWithoutSave = 'There are unsaved changes. Do you want to save them before merging ?';
+  R_CloseWithoutSave = 'There are unsaved changes. Do you want to save them before closing ?' + LineEnding + LineEnding + '"No" discards all changes.';
+  R_OpenWithoutSave = 'There are unsaved changes. Do you want to save them before opening another database ?' + LineEnding + LineEnding + '"No" discards all changes.';
+  R_NewWithoutSave = 'There are unsaved changes. Do you want to save them before creating a new database ?' + LineEnding + LineEnding + '"No" discards all changes.';
   R_FileAlreadyExists = 'Error, file already exists, please choose a other filename.';
-  R_InvalidNewDatabasePassword = 'You entered a invalid password.';
+  RF_OverwriteFile = 'The file already exists. Do you want to replace it ?' + LineEnding + '%s';
   RF_ConnectedAs = 'Connected as %s to: %s';
   R_Add = 'Add';
   R_Edit = 'Edit';
@@ -41,8 +41,10 @@ Resourcestring
   RF_RotationSaveFailed = 'Could not save the rotated database: %s';
   R_DatabaseWriteIncomplete = 'The encrypted database was not written completely.';
   RF_IncompleteDatabaseNotRemoved = 'The incomplete database could not be removed: %s';
+  R_NothingToSave = 'There are no changes to save.';
   R_Warning = 'Warning';
   RF_PasswordPrompt = 'Please enter password for: %s';
+  RF_SavePrompt = 'Please enter your password to save: %s';
   R_Copy = 'Copy';
   R_Open = 'Open';
   RF_EntryCount = '%d entries';
@@ -58,7 +60,6 @@ Resourcestring
   R_CryptoRandomEmpty = 'The operating system returned no secure random data.';
   R_OnlyUppercase = 'only uppercase';
   R_LoadSourceFailed = 'Error could not load source database.';
-  R_MergeInvalidPassword = 'Invalid password';
   R_NothingToMerge = 'Database to merge is a subset or equal to actual database.' + LineEnding + 'Nothing to merge.';
   RF_EnterPasswordFor = 'Enter password for: %s';
   R_NoUserSelected = 'Error, no user selected.';

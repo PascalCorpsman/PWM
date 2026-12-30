@@ -168,7 +168,7 @@ Type
     fUser: String;
     fDataBase: TPWM;
     fLoadedDataSets: TDataSetArray;
-    fCaptionUser, fCaptionDatabase: String;
+    fDatabaseFilename: String; // Die Datei aus der fDataBase geladen wurde
 
     (*
      * Prüft ob die Datenbank gespeichert ist
@@ -176,10 +176,11 @@ Type
      * rCancel = Der User hat nicht gespeichert, will seine Aktuelle Aktion abbrechen
      * rIgnore = Der User hat nicht gespeichert, will mit seiner Aktuellen Aktion fortfahren -> Datenverlust
      *
-     * MSG = Meldung die dem User beim Feststellen des "Nicht gespeichert" angezeigt wird.
-     *       Die Meldung muss so formuliert werden, dass "Nein" = rCancel wird.
+     * MSG = Frage die dem User beim Feststellen des "Nicht gespeichert" angezeigt wird.
+     *       Ja = Speichern, Nein = rIgnore, Abbrechen = rCancel
      *)
     Function SecureDBIsSaved(Msg: String): TResult;
+    Function SaveDatabase(Const Filename: String): Boolean;
 
     Procedure ClearLoadedDataSets();
     Procedure ResetDatabaseView();
@@ -188,13 +189,14 @@ Type
     Procedure LoadDataSets();
     Procedure RefreshDataSetButtons();
     Procedure RefreshStatusBar();
-    Procedure SetDatabaseCaption(Const UserName, Filename: String);
+    Procedure SetDatabase(Const NewDataBase: TPWM; Const Filename: String); // Ersetzt die aktuelle Datenbank durch NewDataBase
+    Procedure SetDatabaseFilename(Const Filename: String);
     Procedure RefreshDatabaseCaption();
     Procedure ApplyLanguage(Const Filename: String);
     Procedure MergeDataBase(Const DatabaseFilename: String);
   public
     Procedure InitializeLanguage(Const Filename: String; EditEnglish: Boolean);
-    Function PromptPassword(Const Database: String; UserToPreselect: String; EnableUserSelection: Boolean = True): TUser;
+    Function PromptPassword(Const Database: String; UserToPreselect: String; aHint: String = ''): TUser;
     Procedure OpenDatabase(Filename: String);
   End;
 
@@ -245,6 +247,7 @@ Begin
   Language.AddIgnoredIdentifier('Form4.Caption');
   Language.AddIgnoredIdentifier('Form4.Button3.Caption');
   Language.AddIgnoredIdentifier('Form4.ComboBox1.Items');
+  Language.AddIgnoredIdentifier('Form4.Label3.Caption');
   Language.AddIgnoredIdentifier('Form5.Label3.Caption');
   Language.AddIgnoredIdentifier('Form5.CheckListBox1.Items');
   Language.AddIgnoredIdentifier('Form6.Label1.Caption');
@@ -344,9 +347,7 @@ Begin
   form5.ShowModal;
   Filename := Form5.RotatedDatabaseFilename;
   If Filename <> '' Then Begin
-    IniPropStorage1.WriteString('LastDatabase', Filename);
-    SetDatabaseCaption(fDataBase.AktualUser, Filename);
-    Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
+    SetDatabaseFilename(Filename);
     ShowMessage(R_RotationDone);
   End;
   If Length(fLoadedDataSets) > 0 Then
@@ -523,6 +524,8 @@ End;
 Procedure TForm1.MenuItem3Click(Sender: TObject);
 Var
   pw: TUser;
+  aHint, Repeated: String;
+  NewDataBase: TPWM;
 Begin
   // New Database
   If SecureDBIsSaved(R_NewWithoutSave) = rCancel Then Begin
@@ -533,29 +536,27 @@ Begin
       ShowMessage(R_FileAlreadyExists);
       exit;
     End;
-    pw := PromptPassword(SaveDialog1.FileName, '');
-    If pw.Password = '' Then Begin
-      ShowMessage(R_InvalidNewDatabasePassword);
+    aHint := '';
+    Repeat
+      pw := PromptPassword(SaveDialog1.FileName, '', aHint);
+      If pw.Password = '' Then exit;
+      // Bei einem Tippfehler käme man nie wieder an die Daten, deshalb 2 mal abfragen
+      Repeated := PasswordBox(R_PasswordVerification, Format(RF_RepeatUserPassword, [pw.UserName]));
+      If Repeated = '' Then exit;
+      aHint := R_NewPasswordsDiffer;
+    Until Repeated = pw.Password;
+    ClearAndFree(Repeated);
+    NewDataBase := TPWM.Create();
+    NewDataBase.Clear(pw.Password);
+    NewDataBase.FlushData(); // Sonst kann man eine Leere Datenbank nicht speichern
+    If NewDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
+      SetDatabase(NewDataBase, SaveDialog1.FileName);
     End
     Else Begin
-      Try
-        ResetDatabaseView(); // Die Einträge der alten Datenbank dürfen nicht mehr bearbeitet werden
-        fDataBase.Clear(pw.Password);
-        SetDatabaseCaption('', '');
-        fDataBase.FlushData(); // Sonst kann man eine Leere Datenbank nicht speichern
-        If fDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
-          fUser := pw.UserName;
-          IniPropStorage1.WriteString('LastDatabase', SaveDialog1.Filename);
-          SetDatabaseCaption(pw.UserName, SaveDialog1.Filename);
-          Application.Title := 'PWM: ' + ExtractFileNameOnly(SaveDialog1.Filename);
-        End
-        Else Begin
-          ShowMessage(fDataBase.LastError);
-        End;
-      Finally
-        ClearAndFree(pw.Password);
-      End;
+      ShowMessage(NewDataBase.LastError);
+      NewDataBase.free;
     End;
+    ClearAndFree(pw.Password);
   End;
 End;
 
@@ -584,25 +585,18 @@ Begin
 End;
 
 Procedure TForm1.MenuItem6Click(Sender: TObject);
-Var
-  s: String;
-  pw: TUser;
 Begin
   // Save
   If Not fDataBase.Connected Then Begin
     ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  s := IniPropStorage1.ReadString('LastDatabase', '');
-  If FileExists(s) Then Begin
-    pw := PromptPassword(s, fUser, false);
-    If fDataBase.SaveToFile(S, pw) Then Begin
-      ShowMessage(R_SaveDone);
-    End
-    Else Begin
-      ShowMessage(fDataBase.LastError);
-    End;
-    ClearAndFree(pw.Password);
+  If Not fDataBase.Modified Then Begin
+    ShowMessage(R_NothingToSave);
+    exit;
+  End;
+  If FileExists(fDatabaseFilename) Then Begin
+    If SaveDatabase(fDatabaseFilename) Then ShowMessage(R_SaveDone);
   End
   Else Begin
     MenuItem7Click(Nil);
@@ -610,8 +604,6 @@ Begin
 End;
 
 Procedure TForm1.MenuItem7Click(Sender: TObject);
-Var
-  PW: TUser;
 Begin
   // Save As
   If Not fDataBase.Connected Then Begin
@@ -619,16 +611,12 @@ Begin
     exit;
   End;
   If SaveDialog1.Execute Then Begin
-    pw := PromptPassword(SaveDialog1.FileName, fUser, false);
-    fDataBase.FlushData(); // Sicherstellen, das die DB auch wirklich gespeichert wird
-    If fDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
-      SetDatabaseCaption(pw.UserName, SaveDialog1.Filename);
-      IniPropStorage1.WriteString('LastDatabase', SaveDialog1.FileName);
-      ClearAndFree(PW.Password);
+    If FileExists(SaveDialog1.FileName) And (CompareFilenames(SaveDialog1.FileName, fDatabaseFilename) <> 0) Then Begin
+      If ID_YES <> Application.MessageBox(PChar(Format(RF_OverwriteFile, [SaveDialog1.FileName])), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
+    End;
+    If SaveDatabase(SaveDialog1.FileName) Then Begin
+      SetDatabaseFilename(SaveDialog1.FileName);
       ShowMessage(R_SaveDone);
-    End
-    Else Begin
-      ShowMessage(fDataBase.LastError);
     End;
   End;
 End;
@@ -699,76 +687,58 @@ Function TForm1.SecureDBIsSaved(Msg: String): TResult;
 Begin
   result := rOK;
   If fDataBase.Modified And fDataBase.Connected Then Begin
-    Try
-      MenuItem6Click(Nil);
-    Except
-      On av: exception Do Begin
-        showmessage(av.Message);
-      End;
-    End;
-    If fDataBase.Modified Then Begin
-      If ID_NO = Application.MessageBox(PChar(Msg), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING) Then Begin
-        result := rCancel;
-      End
-      Else Begin
-        result := rIgnore;
-      End;
+    Case Application.MessageBox(PChar(Msg), PChar(R_Warning), MB_YESNOCANCEL Or MB_ICONWARNING) Of
+      ID_YES: Begin
+          MenuItem6Click(Nil);
+          If fDataBase.Modified Then result := rCancel; // Speichern abgebrochen oder fehlgeschlagen
+        End;
+      ID_NO: result := rIgnore;
+    Else
+      result := rCancel;
     End;
   End;
 End;
 
+Function TForm1.SaveDatabase(Const Filename: String): Boolean;
+Var
+  pw: TUser;
+  users: TStringList;
+  aHint: String;
+Begin
+  result := false;
+  aHint := '';
+  // Gespeichert werden kann nur als der Benutzer der gerade angemeldet ist, egal welche Benutzer es in einer evtl. vorhandenen Datei gibt
+  users := TStringList.Create;
+  users.Add(fDataBase.AktualUser);
+  Repeat
+    pw := form4.Execute(Format(RF_SavePrompt, [ExtractFileNameOnly(Filename)]), aHint, users, '', false);
+    If pw.Password = '' Then break; // Der Benutzer hat abgebrochen
+    fDataBase.FlushData(); // Sicherstellen, das die DB auch wirklich gespeichert wird
+    result := fDataBase.SaveToFile(Filename, pw);
+    ClearAndFree(pw.Password);
+    aHint := fDataBase.LastError;
+    If (Not result) And (Not fDataBase.WrongPassword) Then Begin
+      ShowMessage(fDataBase.LastError);
+      break;
+    End;
+  Until result;
+  users.free;
+End;
+
 Function TForm1.PromptPassword(Const Database: String; UserToPreselect: String;
-  EnableUserSelection: Boolean): TUser;
+  aHint: String): TUser;
 Var
   users: TStringList;
-  i: Integer;
-  Retry: Boolean;
 Begin
   result.Password := '';
   result.UserName := '';
-  Retry := true;
   users := TPWM.GetUsersFromDatabase(Database);
   If users.Count = 0 Then Begin
-    users.free;
     ShowMessage(Format(RF_NoDatabaseFile, [Database]));
-    exit;
+  End
+  Else Begin
+    result := form4.Execute(Format(RF_PasswordPrompt, [ExtractFileNameOnly(Database)]), aHint, users, UserToPreselect, true);
   End;
-  Repeat
-    If users.Count = 1 Then Begin
-      form4.ComboBox1.Text := users[0];
-      form4.ComboBox1.Visible := false;
-      form4.label1.Visible := false;
-    End
-    Else Begin
-      form4.ComboBox1.Visible := true;
-      form4.label1.Visible := true;
-      form4.ComboBox1.Clear;
-      form4.ComboBox1.Items.CommaText := users.CommaText;
-      form4.ComboBox1.ItemIndex := 0;
-      // Merken, welcher User sich als Letztes Angemeldet hatte und dann diesen auswählen
-      If UserToPreselect <> '' Then Begin
-        For i := 0 To Form4.ComboBox1.Items.Count - 1 Do Begin
-          If Form4.ComboBox1.Items[i] = UserToPreselect Then Begin
-            form4.ComboBox1.ItemIndex := i;
-            break;
-          End;
-        End;
-      End;
-      form4.Edit1.Text := '';
-      form4.ComboBox1.Enabled := EnableUserSelection;
-    End;
-    form4.Caption := Format(RF_PasswordPrompt, [ExtractFileNameOnly(Database)]);
-    If Form4.ShowModal = mrOK Then Begin
-      If trim(form4.Edit1.Text) <> '' Then retry := false;
-      result.UserName := form4.ComboBox1.Text;
-      result.Password := form4.Edit1.Text;
-      form4.Edit1.Text := ''; // reicht das schon ?
-      IniPropStorage1.WriteString('LastUser', form4.ComboBox1.Text);
-    End
-    Else Begin
-      retry := false;
-    End;
-  Until Not Retry;
   users.free;
 End;
 
@@ -846,17 +816,27 @@ Begin
   StatusBar1.Panels[0].Text := Format(RF_EntryCount, [StringGrid1.RowCount - 1]);
 End;
 
-Procedure TForm1.SetDatabaseCaption(Const UserName, Filename: String);
+Procedure TForm1.SetDatabase(Const NewDataBase: TPWM; Const Filename: String);
 Begin
-  fCaptionUser := UserName;
-  fCaptionDatabase := ExtractFileNameOnly(Filename);
+  ResetDatabaseView(); // Die Einträge der alten Datenbank dürfen nicht mehr bearbeitet werden
+  fDataBase.free;
+  fDataBase := NewDataBase;
+  fUser := fDataBase.AktualUser;
+  SetDatabaseFilename(Filename);
+End;
+
+Procedure TForm1.SetDatabaseFilename(Const Filename: String);
+Begin
+  fDatabaseFilename := Filename;
+  IniPropStorage1.WriteString('LastDatabase', Filename);
+  Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
   RefreshDatabaseCaption();
 End;
 
 Procedure TForm1.RefreshDatabaseCaption;
 Begin
   If fDataBase.Connected Then
-    Caption := Format(RF_ConnectedAs, [fCaptionUser, fCaptionDatabase])
+    Caption := Format(RF_ConnectedAs, [fUser, ExtractFileNameOnly(fDatabaseFilename)])
   Else
     Caption := R_NoDatabaseLoaded;
 End;
@@ -907,45 +887,32 @@ End;
 Procedure TForm1.OpenDatabase(Filename: String);
 Var
   PW: TUser;
-  retry: Boolean;
+  aHint: String;
   NewDataBase: TPWM;
 Begin
   If Not FileExists(Filename) Then exit;
-  retry := true;
+  aHint := '';
   Repeat
-    pw := PromptPassword(Filename, IniPropStorage1.ReadString('LastUser', ''));
-    If pw.Password = '' Then Begin
-      retry := false;
+    pw := PromptPassword(Filename, IniPropStorage1.ReadString('LastUser', ''), aHint);
+    If pw.Password = '' Then exit;
+    // Die Aktuelle Datenbank wird erst ersetzt, wenn die neue geladen ist
+    NewDataBase := TPWM.Create();
+    If NewDataBase.LoadFromFile(FileName, pw) Then Begin
+      SetDatabase(NewDataBase, Filename);
+      // Merken, welcher User sich als Letztes Angemeldet hatte
+      IniPropStorage1.WriteString('LastUser', pw.UserName);
+      aHint := '';
     End
     Else Begin
-      // Die Aktuelle Datenbank wird erst ersetzt, wenn die neue geladen ist
-      NewDataBase := TPWM.Create();
-      Try
-        If NewDataBase.LoadFromFile(FileName, pw) Then Begin
-          ResetDatabaseView(); // Die Einträge der alten Datenbank dürfen nicht mehr bearbeitet werden
-          fDataBase.free;
-          fDataBase := NewDataBase;
-          fUser := PW.UserName;
-          SetDatabaseCaption(pw.UserName, Filename);
-          IniPropStorage1.WriteString('LastDatabase', Filename);
-          Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
-          retry := false;
-        End
-        Else Begin
-          If NewDataBase.LastError <> '' Then Begin
-            ShowMessage(NewDataBase.LastError);
-          End
-          Else Begin
-            ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(Filename)]));
-          End;
-          retry := NewDataBase.WrongPassword;
-          NewDataBase.free;
-        End;
-      Finally
-        ClearAndFree(pw.Password);
+      aHint := NewDataBase.LastError;
+      If Not NewDataBase.WrongPassword Then Begin
+        ShowMessage(aHint);
+        aHint := '';
       End;
+      NewDataBase.free;
     End;
-  Until Not retry;
+    ClearAndFree(pw.Password);
+  Until aHint = '';
 End;
 
 End.

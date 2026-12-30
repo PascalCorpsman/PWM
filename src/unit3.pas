@@ -291,10 +291,7 @@ Begin
     exit;
   End;
   pw := Form1.PromptPassword(SourceDatabase, '');
-  If pw.Password = '' Then Begin
-    ShowMessage(R_MergeInvalidPassword);
-    exit;
-  End;
+  If pw.Password = '' Then exit;
   fAktual := Aktual;
   src := TPWM.Create();
   If Not src.LoadFromFile(SourceDatabase, pw) Then Begin
