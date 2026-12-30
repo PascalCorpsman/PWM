@@ -162,8 +162,6 @@ Type
     Procedure MenuItem8Click(Sender: TObject);
     Procedure StringGrid1ButtonClick(Sender: TObject; aCol, aRow: Integer);
     Procedure StringGrid1DblClick(Sender: TObject);
-    Procedure StringGrid1SelectCell(Sender: TObject; aCol, aRow: Integer;
-      Var CanSelect: Boolean);
     Procedure UniqueInstance1OtherInstance(Sender: TObject;
       ParamCount: Integer; Const Parameters: Array Of String);
   private
@@ -183,9 +181,10 @@ Type
      *)
     Function SecureDBIsSaved(Msg: String): TResult;
 
-    Procedure ClearLCL();
+    Procedure ClearLoadedDataSets();
     Procedure ResetDatabaseView();
     Function HasDataSetRow(Row: Integer): Boolean;
+    Function SelectedDataSet(): Integer; // Index in fLoadedDataSets der markierten Zeile, -1 wenn keine markiert ist
     Procedure LoadDataSets();
     Procedure RefreshDataSetButtons();
     Procedure RefreshStatusBar();
@@ -201,7 +200,6 @@ Type
 
 Var
   Form1: TForm1;
-  SelectedRow: Integer;
   Form1ShowOnce: boolean = true;
 
 Implementation
@@ -325,11 +323,8 @@ End;
 Procedure TForm1.MenuItem12Click(Sender: TObject);
 Begin
   // Copy Username
-  If (SelectedRow <= 0) And (StringGrid1.RowCount > 1) Then Begin
-    SelectedRow := 1;
-  End;
-  If HasDataSetRow(SelectedRow) Then Begin
-    Clipboard.AsText := StringGrid1.Cells[IndexUserName, SelectedRow];
+  If SelectedDataSet() <> -1 Then Begin
+    Clipboard.AsText := fLoadedDataSets[SelectedDataSet()].UserName;
   End
   Else Begin
     ShowMessage(R_NothingSelected);
@@ -361,11 +356,8 @@ End;
 Procedure TForm1.MenuItem16Click(Sender: TObject);
 Begin
   // Copy URL
-  If (SelectedRow <= 0) And (StringGrid1.RowCount > 1) Then Begin
-    SelectedRow := 1;
-  End;
-  If HasDataSetRow(SelectedRow) Then Begin
-    Clipboard.AsText := fLoadedDataSets[SelectedRow - 1].PlattformURL;
+  If SelectedDataSet() <> -1 Then Begin
+    Clipboard.AsText := fLoadedDataSets[SelectedDataSet()].PlattformURL;
   End
   Else Begin
     ShowMessage(R_NothingSelected);
@@ -500,7 +492,6 @@ Begin
   // Search
   s := Edit1.Text;
   fLoadedDataSets := fDataBase.LocateDataSets(s);
-  ClearLCL();
   LoadDataSets();
 End;
 
@@ -548,7 +539,7 @@ Begin
     End
     Else Begin
       Try
-        ResetDatabaseView();
+        ResetDatabaseView(); // Die Einträge der alten Datenbank dürfen nicht mehr bearbeitet werden
         fDataBase.Clear(pw.Password);
         SetDatabaseCaption('', '');
         fDataBase.FlushData(); // Sonst kann man eine Leere Datenbank nicht speichern
@@ -571,27 +562,25 @@ End;
 Procedure TForm1.MenuItem5Click(Sender: TObject);
 Var
   d: TDataSet;
-  i: Integer;
 Begin
   // Add
   If Not fDataBase.Connected Then Begin
     ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  form2.Init(R_Add, GetEmptyDataSet(), false, false);
-  If form2.Showmodal = mrOK Then Begin
+  d := GetEmptyDataSet();
+  Repeat
+    form2.Init(R_Add, d, false, false);
+    If form2.Showmodal <> mrOK Then exit;
     d := form2.GetData();
-    If Not fDataBase.AddDataSet(d, false) Then Begin
-      ShowMessage(R_StoreDataSetFailed);
-    End;
-    For i := 0 To high(fLoadedDataSets) Do Begin
-      ClearAndFree(fLoadedDataSets[i].Password);
-    End;
-    // Auswahl des gerade erstellten Datensatzes anzeigen
-    setlength(fLoadedDataSets, 1);
-    fLoadedDataSets[0] := d;
-    LoadDataSets();
-  End;
+    If fDataBase.AddDataSet(d, false) Then break;
+    ShowMessage(fDataBase.LastError); // Nochmal mit den selben Daten, sonst sind die Eingaben verloren
+  Until false;
+  ClearLoadedDataSets();
+  // Auswahl des gerade erstellten Datensatzes anzeigen
+  setlength(fLoadedDataSets, 1);
+  fLoadedDataSets[0] := d;
+  LoadDataSets();
 End;
 
 Procedure TForm1.MenuItem6Click(Sender: TObject);
@@ -663,18 +652,19 @@ End;
 Procedure TForm1.StringGrid1DblClick(Sender: TObject);
 Var
   d: TDataSet;
-  i: integer;
+  i, index: integer;
 Begin
   // Edit
-  If HasDataSetRow(SelectedRow) Then Begin
-    form2.Init(R_Edit, fLoadedDataSets[SelectedRow - 1], true, false);
+  index := SelectedDataSet();
+  If index <> -1 Then Begin
+    form2.Init(R_Edit, fLoadedDataSets[index], true, false);
     Case form2.Showmodal Of
       mrOK: Begin
           d := form2.GetData();
           If fDataBase.OverwriteDataSet(d) Then Begin
-            fLoadedDataSets[SelectedRow - 1] := d; // Im Puffer auch Aktualisieren
-            StringGrid1.Cells[IndexDescription, SelectedRow] := d.Description;
-            StringGrid1.Cells[IndexUserName, SelectedRow] := d.UserName;
+            fLoadedDataSets[index] := d; // Im Puffer auch Aktualisieren
+            StringGrid1.Cells[IndexDescription, index + 1] := d.Description;
+            StringGrid1.Cells[IndexUserName, index + 1] := d.UserName;
           End
           Else Begin
             Showmessage(fDataBase.LastError);
@@ -682,14 +672,12 @@ Begin
         End;
       mrNo: Begin // Delete
           If fDataBase.DeleteDataSet(form2.GetData()) Then Begin
-            ClearAndFree(fLoadedDataSets[SelectedRow - 1].Password);
-            For i := SelectedRow - 1 To high(fLoadedDataSets) - 1 Do Begin
+            ClearAndFree(fLoadedDataSets[index].Password);
+            For i := index To high(fLoadedDataSets) - 1 Do Begin
               fLoadedDataSets[i] := fLoadedDataSets[i + 1];
             End;
             setlength(fLoadedDataSets, high(fLoadedDataSets));
-            StringGrid1.DeleteRow(SelectedRow);
-            SelectedRow := min(SelectedRow - 1, StringGrid1.RowCount - 1);
-            If SelectedRow = 0 Then SelectedRow := -1; // Es gibt keine Auswählbaren Zeilen mehr
+            StringGrid1.DeleteRow(index + 1);
             RefreshStatusBar();
           End
           Else Begin
@@ -698,12 +686,6 @@ Begin
         End;
     End;
   End;
-End;
-
-Procedure TForm1.StringGrid1SelectCell(Sender: TObject; aCol, aRow: Integer;
-  Var CanSelect: Boolean);
-Begin
-  SelectedRow := aRow;
 End;
 
 Procedure TForm1.UniqueInstance1OtherInstance(Sender: TObject;
@@ -790,24 +772,30 @@ Begin
   users.free;
 End;
 
-Procedure TForm1.ClearLCL;
+Procedure TForm1.ClearLoadedDataSets;
+Var
+  i: Integer;
 Begin
+  For i := 0 To high(fLoadedDataSets) Do Begin
+    ClearAndFree(fLoadedDataSets[i].Password);
+  End;
+  setlength(fLoadedDataSets, 0);
   StringGrid1.RowCount := 1;
-  SelectedRow := -1;
+End;
+
+Function TForm1.SelectedDataSet: Integer;
+Begin
+  result := -1;
+  If HasDataSetRow(StringGrid1.Row) Then result := StringGrid1.Row - 1;
 End;
 
 Procedure TForm1.ResetDatabaseView;
-Var
-  i: Integer;
 Begin
   If fUser <> '' Then
     Clipboard.Clear;
   fUser := '';
   Application.Title := 'PWM';
-  For i := 0 To High(fLoadedDataSets) Do
-    ClearAndFree(fLoadedDataSets[i].Password);
-  fLoadedDataSets := Nil;
-  ClearLCL();
+  ClearLoadedDataSets();
   RefreshStatusBar();
 End;
 
@@ -821,7 +809,6 @@ Procedure TForm1.LoadDataSets;
 Var
   w, i, OSOffset: Integer;
 Begin
-  SelectedRow := -1;
   StringGrid1.RowCount := length(fLoadedDataSets) + 1;
   For i := 0 To high(fLoadedDataSets) Do Begin
     StringGrid1.Cells[IndexDescription, i + 1] := fLoadedDataSets[i].Description;
@@ -921,6 +908,7 @@ Procedure TForm1.OpenDatabase(Filename: String);
 Var
   PW: TUser;
   retry: Boolean;
+  NewDataBase: TPWM;
 Begin
   If Not FileExists(Filename) Then exit;
   retry := true;
@@ -930,11 +918,13 @@ Begin
       retry := false;
     End
     Else Begin
+      // Die Aktuelle Datenbank wird erst ersetzt, wenn die neue geladen ist
+      NewDataBase := TPWM.Create();
       Try
-        ResetDatabaseView();
-        fDataBase.Clear('');
-        SetDatabaseCaption('', '');
-        If fDataBase.LoadFromFile(FileName, pw) Then Begin
+        If NewDataBase.LoadFromFile(FileName, pw) Then Begin
+          ResetDatabaseView(); // Die Einträge der alten Datenbank dürfen nicht mehr bearbeitet werden
+          fDataBase.free;
+          fDataBase := NewDataBase;
           fUser := PW.UserName;
           SetDatabaseCaption(pw.UserName, Filename);
           IniPropStorage1.WriteString('LastDatabase', Filename);
@@ -942,12 +932,14 @@ Begin
           retry := false;
         End
         Else Begin
-          If fDataBase.LastError <> '' Then Begin
-            ShowMessage(Format(RF_Error, [fDataBase.LastError]));
+          If NewDataBase.LastError <> '' Then Begin
+            ShowMessage(NewDataBase.LastError);
           End
           Else Begin
             ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(Filename)]));
           End;
+          retry := NewDataBase.WrongPassword;
+          NewDataBase.free;
         End;
       Finally
         ClearAndFree(pw.Password);

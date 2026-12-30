@@ -82,7 +82,6 @@ object Form1: TForm1
     TabOrder = 1
     OnDblClick = StringGrid1DblClick
     OnButtonClick = StringGrid1ButtonClick
-    OnSelectCell = StringGrid1SelectCell
   end
   object StatusBar1: TStatusBar
     Left = 0

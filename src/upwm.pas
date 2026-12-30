@@ -247,13 +247,14 @@ End;
 
 Function GetEmptyDataSet(): TDataSet;
 Begin
-  result.PrimaryKey := 0;
+  result.PrimaryKey := -1; // Ungültig, bis der Datensatz in die Datenbank aufgenommen ist
   result.UserName := '';
   result.Password := '';
   result.PlattformURL := '';
   result.Email := '';
   result.Description := '';
   result.Comment := '';
+  result.UserRights := 0;
 End;
 
 Procedure ClearAndFree(Var Text: String);
@@ -382,7 +383,12 @@ Begin
       flastError := 'Dataset "' + DataSet.Description + '" already existed, but user didn''t have access rights. Rights are now extended, but content is not updated! Please repeat merge process.';
     End
     Else Begin
-      flastError := 'A Dataset with this information already exists, but you don''t have the rights to access to it.';
+      If (fDataBase[index].UserRights And uMask) = uMask Then Begin
+        flastError := Format(RF_DataSetExists, [DataSet.Description, DataSet.UserName]);
+      End
+      Else Begin
+        flastError := Format(RF_DataSetExistsNoRights, [DataSet.Description, DataSet.UserName]);
+      End;
     End;
     exit;
   End;

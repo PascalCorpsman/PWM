@@ -32,7 +32,8 @@ Resourcestring
   R_Add = 'Add';
   R_Edit = 'Edit';
   R_View = 'View';
-  R_StoreDataSetFailed = 'Error could not store dataset into database.';
+  RF_DataSetExists = 'There is already a dataset with the description "%s" and the username "%s".';
+  RF_DataSetExistsNoRights = 'There is already a dataset with the description "%s" and the username "%s", but you don''t have the rights to access it.';
   R_SaveDone = 'Save done.';
   R_RotationAdminRequired = 'Only an administrator of the open database can rotate the vault key.';
   R_RotationExplanation = 'Each account must enter its current password. PWM will write a new database with a fresh vault key and continue using that file. The original file is not changed.';
