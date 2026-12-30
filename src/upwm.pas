@@ -172,6 +172,7 @@ Type
     Function RemoveUser(Const DataSet: TDataSet; User: String): Boolean;
     Procedure AddUser(Const DataSet: TDataSet; User: String);
     Function ChangePassword(Const User: TUser; NewPassword: String): Boolean;
+    Function CheckPassword(Const User: TUser): Boolean; // True, wenn sich der Benutzer mit diesem Passwort anmelden kann
     Function RotateMasterKey(Const Filename: String;
       RequestPassword: TRequestRotationPassword): Boolean;
 
@@ -189,6 +190,7 @@ Type
 Function GetEmptyDataSet(): TDataSet;
 Procedure ClearAndFree(Var Text: String);
 Procedure ClearAndFree(Var Stream: TMemoryStream);
+Procedure ClearAndFree(Var DataSets: TDataSetArray);
 Function Compare(Const a, b: TDataSet): Integer;
 Procedure SortDataSets(Var DataSets: TDataSetArray); // Alphabetisch nach Beschreibung und Benutzername
 Procedure SenderFormWhereMouseIs(Const Form: TForm);
@@ -323,6 +325,16 @@ Begin
   If Stream.Size > 0 Then FillChar(Stream.Memory^, Stream.Size, 0);
   Stream.free;
   Stream := Nil;
+End;
+
+Procedure ClearAndFree(Var DataSets: TDataSetArray);
+Var
+  i: Integer;
+Begin
+  For i := 0 To high(DataSets) Do Begin
+    ClearAndFree(DataSets[i].Password);
+  End;
+  setlength(DataSets, 0);
 End;
 
 { TPWM }
@@ -767,6 +779,18 @@ Begin
     End;
   End;
   FLastError := Format(RF_PasswordChangeUserNotFound, [user.UserName]);
+End;
+
+Function TPWM.CheckPassword(Const User: TUser): Boolean;
+Var
+  i: Integer;
+Begin
+  result := false;
+  For i := 0 To high(fUsers) Do Begin
+    If fUsers[i].UserName = User.UserName Then Begin
+      result := DecryptContent(fUsers[i].EncryptedContent, User.Password).MasterKey <> '';
+    End;
+  End;
 End;
 
 Procedure TPWM.WriteEncryptedDatabase(Const Stream: TStream;

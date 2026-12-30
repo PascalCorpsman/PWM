@@ -19,7 +19,7 @@ Unit Unit8;
 Interface
 
 Uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, Spin;
 
 Type
 
@@ -34,14 +34,22 @@ Type
     ComboBox1: TComboBox;
     Edit6: TEdit;
     Edit7: TEdit;
+    GroupBox1: TGroupBox;
     GroupBox2: TGroupBox;
     Label1: TLabel;
+    Label2: TLabel;
+    Label3: TLabel;
+    Label4: TLabel;
+    Label5: TLabel;
     Label6: TLabel;
     Label7: TLabel;
+    SpinEdit1: TSpinEdit;
+    SpinEdit2: TSpinEdit;
     Procedure Button10Click(Sender: TObject);
     Procedure Button11Click(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+    Procedure FormShow(Sender: TObject);
   private
     fUser: String;
     fLanguageFiles: Array Of String;
@@ -73,6 +81,13 @@ Procedure TForm8.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Begin
   If key = VK_ESCAPE Then button1.Click;
+End;
+
+Procedure TForm8.FormShow(Sender: TObject);
+Begin
+  SenderFormWhereMouseIs(self);
+  ComboBox1.SetFocus;
+  ActiveDefaultControl := Nil; // GTK2 hält sonst den Knopf mit dem der Dialog zuletzt beendet wurde für den Default Knopf
 End;
 
 Procedure TForm8.Init(aUser: String);
@@ -146,11 +161,12 @@ Var
   pw: String;
 Begin
   pw := PasswordBox('', R_ServerPassword);
-  If trim(pw) = '' Then Begin
-    ShowMessage(R_InvalidPassword);
-  End;
+  If trim(pw) = '' Then exit;
   If Login(edit6.text, edit7.text, ClientID, fuser, pw) Then Begin
     ShowMessage(Format(RF_LoginSucceeded, [fUser]));
+  End
+  Else Begin
+    ShowMessage(Format(RF_LoginAsFailed, [fUser]));
   End;
   logout;
 End;

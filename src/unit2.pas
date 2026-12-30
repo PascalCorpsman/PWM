@@ -80,6 +80,7 @@ Type
     Procedure Init_second(Const DataSet: TDataSet; ReadOnly: Boolean);
     Function GetData(): TDataSet;
     Function Changed(): Boolean; // True, wenn der Benutzer etwas geändert hat
+    Procedure ClearData(); // Nach dem Dialog aufrufen, sonst bleibt der letzte Eintrag bis zum Programmende im Speicher
   End;
 
 Var
@@ -120,6 +121,7 @@ Begin
   ToggleBox1.Checked := form1.IniPropStorage1.ReadBoolean('ShowPassword', true);
   Edit1.SetFocus;
   ActiveDefaultControl := Nil; // GTK2 hält sonst den Knopf mit dem der Dialog zuletzt beendet wurde für den Default Knopf
+  form1.HideDialogs();
 End;
 
 Procedure TForm2.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
@@ -136,7 +138,7 @@ Begin
     End;
   End;
   If (ModalResult = mrCancel) And Changed() Then Begin
-    CanClose := ID_YES = Application.MessageBox(PChar(R_DiscardChanges), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2);
+    CanClose := ID_YES = form1.MsgBox(R_DiscardChanges, MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2);
   End;
 End;
 
@@ -319,6 +321,12 @@ Begin
   result := (d.Description <> fInitialData.Description) Or (d.UserName <> fInitialData.UserName) Or
     (d.PlattformURL <> fInitialData.PlattformURL) Or (d.Password <> fInitialData.Password) Or
     (d.Email <> fInitialData.Email) Or (d.Comment <> fInitialData.Comment);
+End;
+
+Procedure TForm2.ClearData;
+Begin
+  Init_second(GetEmptyDataSet(), true);
+  Init('', GetEmptyDataSet(), false, true);
 End;
 
 End.

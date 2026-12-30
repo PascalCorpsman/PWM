@@ -53,6 +53,7 @@ Type
     Procedure Button7Click(Sender: TObject);
     Procedure Button8Click(Sender: TObject);
     Procedure RotateMasterKeyButtonClick(Sender: TObject);
+    Procedure FormClose(Sender: TObject; Var CloseAction: TCloseAction);
     Procedure FormCreate(Sender: TObject);
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormShow(Sender: TObject);
@@ -75,7 +76,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit6, unit7, LCLType, ulanguage, upwmcrypto;
+Uses unit1, unit6, unit7, LCLType, ulanguage, upwmcrypto;
 
 { TForm5 }
 
@@ -84,6 +85,12 @@ Begin
   caption := 'Usermanagement';
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
+End;
+
+Procedure TForm5.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
+Begin
+  CheckListBox1.Clear;
+  ClearAndFree(fDatasets);
 End;
 
 Procedure TForm5.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
@@ -131,7 +138,7 @@ Begin
   Else
     msg := RF_DeleteUser;
   msg := Format(msg, [ListBox1.Items[ListBox1.ItemIndex]]);
-  If ID_YES <> Application.MessageBox(PChar(msg), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
+  If ID_YES <> form1.MsgBox(msg, MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
   If fDatabase.delUser(ListBox1.Items[ListBox1.ItemIndex], CheckBox1.Checked) Then Begin
     InitData(fDatabase);
   End
@@ -182,7 +189,7 @@ Begin
     exit;
   End;
   If ListBox1.Items[ListBox1.ItemIndex] = Label3.Caption Then Begin
-    If ID_YES <> Application.MessageBox(PChar(R_RemoveOwnRights), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then Begin
+    If ID_YES <> form1.MsgBox(R_RemoveOwnRights, MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then Begin
       exit;
     End;
   End;

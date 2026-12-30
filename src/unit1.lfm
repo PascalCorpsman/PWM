@@ -6,6 +6,8 @@ object Form1: TForm1
   Caption = 'Form1'
   ClientHeight = 422
   ClientWidth = 621
+  Constraints.MinHeight = 300
+  Constraints.MinWidth = 420
   KeyPreview = True
   Menu = MainMenu1
   Position = poScreenCenter
@@ -33,14 +35,14 @@ object Form1: TForm1
       Caption = 'Searchpattern'
     end
     object Edit1: TEdit
-      Left = 96
+      Left = 110
       Height = 30
       Top = 0
-      Width = 438
+      Width = 424
       Anchors = [akTop, akLeft, akRight]
       TabOrder = 0
-      Text = 'Edit1'
-      OnKeyPress = Edit1KeyPress
+      OnChange = Edit1Change
+      OnKeyDown = Edit1KeyDown
     end
     object Button1: TButton
       Left = 542
@@ -59,28 +61,34 @@ object Form1: TForm1
     Top = 56
     Width = 621
     Align = alClient
+    AutoFillColumns = True
     ColCount = 4
     Columns = <    
       item
         ButtonStyle = cbsButtonColumn
+        SizePriority = 0
         Title.Caption = 'Password'
       end    
       item
         ButtonStyle = cbsButtonColumn
         ReadOnly = True
+        SizePriority = 0
         Title.Caption = 'URL'
       end    
       item
+        SizePriority = 0
         Title.Caption = 'Description'
       end    
       item
         Title.Caption = 'Username'
       end>
     FixedCols = 0
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goColSizing, goSmoothScroll]
+    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect, goSmoothScroll]
     PopupMenu = PopupMenu1
     TabOrder = 1
     OnDblClick = StringGrid1DblClick
+    OnKeyDown = StringGrid1KeyDown
+    OnMouseDown = StringGrid1MouseDown
     OnButtonClick = StringGrid1ButtonClick
   end
   object StatusBar1: TStatusBar
@@ -90,9 +98,80 @@ object Form1: TForm1
     Width = 621
     Panels = <    
       item
+        Width = 150
+      end    
+      item
         Width = 50
       end>
     SimplePanel = False
+  end
+  object Panel1: TPanel
+    Left = 0
+    Height = 348
+    Top = 56
+    Width = 621
+    Align = alClient
+    BevelOuter = bvNone
+    ClientHeight = 348
+    ClientWidth = 621
+    TabOrder = 3
+    object Label2: TLabel
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      Left = 253
+      Height = 21
+      Top = 72
+      Width = 114
+      Caption = 'Label2'
+      Font.Height = -16
+      Font.Style = [fsBold]
+      ParentFont = False
+    end
+    object Label3: TLabel
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      AnchorSideTop.Control = Label2
+      AnchorSideTop.Side = asrBottom
+      Left = 290
+      Height = 16
+      Top = 101
+      Width = 41
+      BorderSpacing.Top = 8
+      Caption = 'Label3'
+    end
+    object Button2: TButton
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      Left = 190
+      Height = 32
+      Top = 144
+      Width = 240
+      Caption = 'Button2'
+      TabOrder = 0
+      OnClick = Button2Click
+    end
+    object Button4: TButton
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      Left = 190
+      Height = 32
+      Top = 184
+      Width = 240
+      Caption = 'Open database'
+      TabOrder = 1
+      OnClick = MenuItem2Click
+    end
+    object Button3: TButton
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      Left = 190
+      Height = 32
+      Top = 224
+      Width = 240
+      Caption = 'New database'
+      TabOrder = 2
+      OnClick = MenuItem3Click
+    end
   end
   object IniPropStorage1: TIniPropStorage
     StoredValues = <>
@@ -108,20 +187,28 @@ object Form1: TForm1
       object MenuItem3: TMenuItem
         Caption = 'New Database'
         ImageIndex = 7
+        ShortCut = 16462
         OnClick = MenuItem3Click
       end
       object MenuItem2: TMenuItem
         Caption = 'Open Database'
+        ShortCut = 16463
         OnClick = MenuItem2Click
       end
       object MenuItem6: TMenuItem
         Caption = 'Save'
         ImageIndex = 6
+        ShortCut = 16467
         OnClick = MenuItem6Click
       end
       object MenuItem7: TMenuItem
         Caption = 'Save as'
         OnClick = MenuItem7Click
+      end
+      object MenuItem26: TMenuItem
+        Caption = 'Lock'
+        ShortCut = 16460
+        OnClick = MenuItem26Click
       end
       object MenuItem8: TMenuItem
         Caption = 'Close'
@@ -132,9 +219,24 @@ object Form1: TForm1
     object MenuItem4: TMenuItem
       Caption = 'Edit'
       object MenuItem5: TMenuItem
-        Caption = 'Add'
+        Caption = 'Add dataset'
         ImageIndex = 3
+        ShortCut = 45
         OnClick = MenuItem5Click
+      end
+      object MenuItem24: TMenuItem
+        Caption = 'Edit dataset'
+        ShortCut = 16453
+        OnClick = MenuItem22Click
+      end
+      object MenuItem25: TMenuItem
+        Caption = 'Delete dataset'
+        OnClick = MenuItem23Click
+      end
+      object MenuItem27: TMenuItem
+        Caption = 'Search'
+        ShortCut = 16454
+        OnClick = MenuItem27Click
       end
       object MenuItem13: TMenuItem
         Caption = '-'
@@ -194,14 +296,45 @@ object Form1: TForm1
   object PopupMenu1: TPopupMenu
     Left = 424
     Top = 320
+    object MenuItem20: TMenuItem
+      Caption = 'Copy password'
+      ShortCut = 16451
+      OnClick = MenuItem20Click
+    end
     object MenuItem12: TMenuItem
       Caption = 'Copy username'
+      ShortCut = 16450
       OnClick = MenuItem12Click
+    end
+    object Separator2: TMenuItem
+      Caption = '-'
+    end
+    object MenuItem21: TMenuItem
+      Caption = 'Open URL'
+      ShortCut = 16469
+      OnClick = MenuItem21Click
     end
     object MenuItem16: TMenuItem
       Caption = 'Copy URL'
       OnClick = MenuItem16Click
     end
+    object Separator3: TMenuItem
+      Caption = '-'
+    end
+    object MenuItem22: TMenuItem
+      Caption = 'Edit dataset'
+      OnClick = MenuItem22Click
+    end
+    object MenuItem23: TMenuItem
+      Caption = 'Delete dataset'
+      ShortCut = 46
+      OnClick = MenuItem23Click
+    end
+  end
+  object Timer1: TTimer
+    OnTimer = Timer1Timer
+    Left = 424
+    Top = 208
   end
   object UniqueInstance1: TUniqueInstance
     Enabled = True

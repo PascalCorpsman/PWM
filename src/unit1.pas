@@ -66,6 +66,17 @@
 (*               0.24 = Add, close on ESC                                     *)
 (*                      FIX, gui glitch in merge database dialog              *)
 (*                      Addm ulanguage.pas support                            *)
+(*                      ADD, random numbers of the operating system for       *)
+(*                           keys and passwords                               *)
+(*                      FIX, a failed save destroyed the database             *)
+(*                      FIX, wrong datasets were overwritten / deleted        *)
+(*                      FIX, password generator, merge, file server,          *)
+(*                           loading of damaged databases                     *)
+(*                      ADD, warning if somebody else changed the file        *)
+(*                      ADD, list all datasets, search while typing,          *)
+(*                           context menu, shortcuts                          *)
+(*                      ADD, clear clipboard after some seconds               *)
+(*                      ADD, lock database (manually / without input)         *)
 (*                                                                            *)
 (******************************************************************************)
 (*  Silk icon set 1.3 used                                                    *)
@@ -85,7 +96,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls,
-  IniPropStorage, Menus, Grids, ComCtrls, upwm, UniqueInstance;
+  IniPropStorage, Menus, Grids, ComCtrls, ExtCtrls, upwm, UniqueInstance;
 
 Const
   PWM_Version = '0.24';
@@ -99,6 +110,9 @@ Const
   IndexDescription = 2;
   IndexUserName = 3;
 
+  DefaultClipboardTime = 30; // Sekunden bis kopierte Daten wieder aus der Zwischenablage gelöscht werden, 0 = nie
+  DefaultLockTime = 10; // Minuten ohne Eingabe bis die Datenbank gesperrt wird, 0 = nie
+
 Type
 
   TResult = (rOK, rCancel, rIgnore);
@@ -107,11 +121,16 @@ Type
 
   TForm1 = Class(TForm)
     Button1: TButton;
+    Button2: TButton;
+    Button3: TButton;
+    Button4: TButton;
     Edit1: TEdit;
     GroupBox1: TGroupBox;
     ImageList1: TImageList;
     IniPropStorage1: TIniPropStorage;
     Label1: TLabel;
+    Label2: TLabel;
+    Label3: TLabel;
     MainMenu1: TMainMenu;
     MenuItem1: TMenuItem;
     MenuItem10: TMenuItem;
@@ -125,6 +144,14 @@ Type
     MenuItem18: TMenuItem;
     MenuItem19: TMenuItem;
     MenuItem2: TMenuItem;
+    MenuItem20: TMenuItem;
+    MenuItem21: TMenuItem;
+    MenuItem22: TMenuItem;
+    MenuItem23: TMenuItem;
+    MenuItem24: TMenuItem;
+    MenuItem25: TMenuItem;
+    MenuItem26: TMenuItem;
+    MenuItem27: TMenuItem;
     MenuItem3: TMenuItem;
     MenuItem4: TMenuItem;
     MenuItem5: TMenuItem;
@@ -133,14 +160,20 @@ Type
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     OpenDialog1: TOpenDialog;
+    Panel1: TPanel;
     PopupMenu1: TPopupMenu;
     SaveDialog1: TSaveDialog;
     Separator1: TMenuItem;
+    Separator2: TMenuItem;
+    Separator3: TMenuItem;
     StatusBar1: TStatusBar;
     StringGrid1: TStringGrid;
+    Timer1: TTimer;
     UniqueInstance1: TUniqueInstance;
     Procedure Button1Click(Sender: TObject);
-    Procedure Edit1KeyPress(Sender: TObject; Var Key: char);
+    Procedure Button2Click(Sender: TObject);
+    Procedure Edit1Change(Sender: TObject);
+    Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormClose(Sender: TObject; Var CloseAction: TCloseAction);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: boolean);
     Procedure FormCreate(Sender: TObject);
@@ -154,6 +187,12 @@ Type
     Procedure MenuItem17Click(Sender: TObject);
     Procedure MenuItem18Click(Sender: TObject);
     Procedure MenuItem19Click(Sender: TObject);
+    Procedure MenuItem20Click(Sender: TObject);
+    Procedure MenuItem21Click(Sender: TObject);
+    Procedure MenuItem22Click(Sender: TObject);
+    Procedure MenuItem23Click(Sender: TObject);
+    Procedure MenuItem26Click(Sender: TObject);
+    Procedure MenuItem27Click(Sender: TObject);
     Procedure MenuItem2Click(Sender: TObject);
     Procedure MenuItem3Click(Sender: TObject);
     Procedure MenuItem5Click(Sender: TObject);
@@ -162,13 +201,28 @@ Type
     Procedure MenuItem8Click(Sender: TObject);
     Procedure StringGrid1ButtonClick(Sender: TObject; aCol, aRow: Integer);
     Procedure StringGrid1DblClick(Sender: TObject);
+    Procedure StringGrid1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+    Procedure StringGrid1MouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    Procedure Timer1Timer(Sender: TObject);
     Procedure UniqueInstance1OtherInstance(Sender: TObject;
       ParamCount: Integer; Const Parameters: Array Of String);
   private
     fUser: String;
     fDataBase: TPWM;
     fLoadedDataSets: TDataSetArray;
-    fDatabaseFilename: String; // Die Datei aus der fDataBase geladen wurde
+    fDatabaseFilename: String; // Die Datei aus der fDataBase geladen wurde, oder nach dem Sperren wieder geladen wird
+
+    fClipboardText: String; // Von PWM kopierter Text, '' wenn es nichts zu löschen gibt
+    fClipboardName: String; // Bezeichnung des kopierten Textes
+    fClipboardClearTime: TDateTime;
+    fClipboardTime: Integer; // Einstellung, siehe DefaultClipboardTime
+
+    fLockTime: Integer; // Einstellung, siehe DefaultLockTime
+    fLastInput: TDateTime; // Zeitpunkt der letzten Tastatur / Maus Eingabe
+    fLocked: Boolean; // fDataBase enthält noch ungespeicherte Änderungen, wird aber erst nach Eingabe des Passworts wieder angezeigt
+    fHiddenControls: TFPList; // Während der Sperre versteckte Elemente der offenen Dialoge
+    fLockPanels: TFPList; // Die statt dessen angezeigten Panels
 
     (*
      * Prüft ob die Datenbank gespeichert ist
@@ -183,12 +237,27 @@ Type
     Function SaveDatabase(Const Filename: String): Boolean;
 
     Procedure ClearLoadedDataSets();
-    Procedure ResetDatabaseView();
+    Procedure ResetDatabaseView(); // Entfernt alles was zur aktuellen Datenbank gehört aus Fenster und Zwischenablage
     Function HasDataSetRow(Row: Integer): Boolean;
     Function SelectedDataSet(): Integer; // Index in fLoadedDataSets der markierten Zeile, -1 wenn keine markiert ist
+    Procedure ShowDataSet(Const DataSet: TDataSet); // Lädt die Liste neu und wählt DataSet aus
+    Procedure EditDataSet();
+    Procedure DeleteDataSet(DataSet: TDataSet);
     Procedure LoadDataSets();
     Procedure RefreshDataSetButtons();
     Procedure RefreshStatusBar();
+    Procedure RefreshView(); // Liste oder Startseite anzeigen, je nachdem ob eine Datenbank geöffnet ist
+    Procedure ShowInfo(Const aText: String); // Meldung in der Statuszeile
+
+    Procedure LoadSecuritySettings();
+    Procedure CopyToClipboard(Const aText, aName: String);
+    Procedure ClearClipboard();
+
+    Procedure UserInput(Sender: TObject; Msg: Cardinal);
+    Procedure LockDatabase();
+    Function CancelPasswordPrompts(): Boolean;
+    Procedure UnlockDatabase();
+    Procedure RestoreDialogs();
     Procedure SetDatabase(Const NewDataBase: TPWM; Const Filename: String); // Ersetzt die aktuelle Datenbank durch NewDataBase
     Procedure SetDatabaseFilename(Const Filename: String);
     Procedure RefreshDatabaseCaption();
@@ -198,6 +267,8 @@ Type
     Procedure InitializeLanguage(Const Filename: String; EditEnglish: Boolean);
     Function PromptPassword(Const Database: String; UserToPreselect: String; aHint: String = ''; DatabaseName: String = ''): TUser;
     Procedure OpenDatabase(Filename: String);
+    Function MsgBox(Const Msg: String; Flags: Longint): Integer; // Wird die Datenbank während der Frage gesperrt, dann ist das Ergebnis immer ID_CANCEL
+    Procedure HideDialogs(); // Versteckt während der Sperre den Inhalt der offenen Dialoge
   End;
 
 Var
@@ -213,8 +284,8 @@ Uses LazFileUtils, LCLType, Clipbrd, lclintf, math, ulanguage
   , unit3 // Merge DB Dialog
   , unit4 // MultiUser Password Prompt
   , unit5 // User Management
-  // , unit6 Add User Dialog
-  // , unit7 Password change dialog
+  , unit6 // Add User Dialog
+  , unit7 // Password change dialog
   , unit8 // Options Dialog
   , usslconnector
   ;
@@ -230,9 +301,14 @@ Procedure TForm1.FormCreate(Sender: TObject);
 Begin
   Application.Title := 'PWM';
   caption := R_NoDatabaseLoaded;
-  Edit1.Text := '';
   fDataBase := TPWM.Create();
   StringGrid1.RowCount := 1;
+  fHiddenControls := TFPList.Create;
+  fLockPanels := TFPList.Create;
+  LoadSecuritySettings();
+  fLastInput := now;
+  Application.AddOnUserInputHandler(@UserInput);
+  RefreshView();
 End;
 
 Procedure TForm1.InitializeLanguage(Const Filename: String; EditEnglish: Boolean);
@@ -240,6 +316,9 @@ Var
   SavedLanguage, LanguagePath: String;
 Begin
   Language.AddIgnoredIdentifier('Form1.Caption');
+  Language.AddIgnoredIdentifier('Form1.Button2.Caption');
+  Language.AddIgnoredIdentifier('Form1.Label2.Caption');
+  Language.AddIgnoredIdentifier('Form1.Label3.Caption');
   Language.AddIgnoredIdentifier('Form2.Caption');
   Language.AddIgnoredIdentifier('Form2.Label11.Caption');
   Language.AddIgnoredIdentifier('Form2.ToggleBox1.Caption');
@@ -298,18 +377,21 @@ Begin
     Language.CurrentLanguage := EnglishPath;
   Language.CurrentLanguage := Filename;
   Form2.UpdateLanguage;
-  RefreshDatabaseCaption();
-  RefreshDataSetButtons();
-  If StringGrid1.RowCount > StringGrid1.FixedRows Then
-    StringGrid1.AutoSizeColumns;
-  If StatusBar1.Panels[0].Text <> '' Then
-    RefreshStatusBar();
+  RefreshView();
+  If fDataBase.Connected Then Button1Click(Nil);
 End;
 
 Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Begin
-  If key = VK_ESCAPE Then close;
+  If key = VK_ESCAPE Then Begin
+    If Edit1.Text <> '' Then Begin
+      Edit1.Text := ''; // Erst die Suche zurück setzen, beim 2. mal schließen
+    End
+    Else Begin
+      close;
+    End;
+  End;
 End;
 
 Procedure TForm1.MenuItem11Click(Sender: TObject);
@@ -319,7 +401,7 @@ Begin
     ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  If OpenDialog1.Execute Then Begin
+  If OpenDialog1.Execute And (Not fLocked) Then Begin
     MergeDataBase(OpenDialog1.FileName);
   End;
 End;
@@ -328,7 +410,7 @@ Procedure TForm1.MenuItem12Click(Sender: TObject);
 Begin
   // Copy Username
   If SelectedDataSet() <> -1 Then Begin
-    Clipboard.AsText := fLoadedDataSets[SelectedDataSet()].UserName;
+    CopyToClipboard(fLoadedDataSets[SelectedDataSet()].UserName, R_Username);
   End
   Else Begin
     ShowMessage(R_NothingSelected);
@@ -359,7 +441,7 @@ Procedure TForm1.MenuItem16Click(Sender: TObject);
 Begin
   // Copy URL
   If SelectedDataSet() <> -1 Then Begin
-    Clipboard.AsText := fLoadedDataSets[SelectedDataSet()].PlattformURL;
+    CopyToClipboard(fLoadedDataSets[SelectedDataSet()].PlattformURL, 'URL');
   End
   Else Begin
     ShowMessage(R_NothingSelected);
@@ -372,6 +454,8 @@ Var
 Begin
   // Options
   form8.CheckBox1.Checked := IniPropStorage1.ReadBoolean('AdjustWidthAfterSearch', true);
+  form8.SpinEdit1.Value := fClipboardTime;
+  form8.SpinEdit2.Value := fLockTime;
   form8.Edit6.text := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
   form8.Edit7.text := IniPropStorage1.ReadString('PORT', '8444');
   form8.Init(fUser);
@@ -382,6 +466,9 @@ Begin
   Form8.LoadLanguages(LanguageDirectory, ActiveLanguage);
   If form8.ShowModal = mrOK Then Begin
     IniPropStorage1.WriteBoolean('AdjustWidthAfterSearch', form8.CheckBox1.Checked);
+    IniPropStorage1.WriteInteger('ClipboardTime', form8.SpinEdit1.Value);
+    IniPropStorage1.WriteInteger('LockTime', form8.SpinEdit2.Value);
+    LoadSecuritySettings();
     IniPropStorage1.WriteString('URL', form8.Edit6.text);
     IniPropStorage1.WriteString('PORT', form8.Edit7.text);
     LanguageFile := Form8.SelectedLanguageFile;
@@ -423,7 +510,7 @@ Begin
   m := TMemoryStream.Create;
   m.LoadFromFile(fDatabaseFilename);
   If SendDB(m) Then Begin
-    ShowMessage(R_Done);
+    ShowInfo(R_UploadDone);
   End
   Else Begin
     ShowMessage(R_UploadFailed);
@@ -473,15 +560,98 @@ Begin
   End;
 End;
 
-Procedure TForm1.Edit1KeyPress(Sender: TObject; Var Key: char);
+Procedure TForm1.MenuItem20Click(Sender: TObject);
 Begin
-  If key = #13 Then Button1.Click;
+  // Copy Password
+  If SelectedDataSet() <> -1 Then Begin
+    CopyToClipboard(fLoadedDataSets[SelectedDataSet()].Password, R_Password);
+  End
+  Else Begin
+    ShowMessage(R_NothingSelected);
+  End;
+End;
+
+Procedure TForm1.MenuItem21Click(Sender: TObject);
+Var
+  url: String;
+Begin
+  // Open URL
+  If SelectedDataSet() = -1 Then Begin
+    ShowMessage(R_NothingSelected);
+    exit;
+  End;
+  url := trim(fLoadedDataSets[SelectedDataSet()].PlattformURL);
+  If url = '' Then Begin
+    ShowInfo(Format(RF_FieldIsEmpty, ['URL']));
+    exit;
+  End;
+  If pos('://', url) = 0 Then url := 'https://' + url; // "www.example.org" wird sonst als Datei gesucht
+  OpenURL(url);
+End;
+
+Procedure TForm1.MenuItem22Click(Sender: TObject);
+Begin
+  // Edit
+  If SelectedDataSet() <> -1 Then Begin
+    EditDataSet();
+  End
+  Else Begin
+    ShowMessage(R_NothingSelected);
+  End;
+End;
+
+Procedure TForm1.MenuItem23Click(Sender: TObject);
+Begin
+  // Delete
+  If SelectedDataSet() <> -1 Then Begin
+    DeleteDataSet(fLoadedDataSets[SelectedDataSet()]);
+  End
+  Else Begin
+    ShowMessage(R_NothingSelected);
+  End;
+End;
+
+Procedure TForm1.MenuItem26Click(Sender: TObject);
+Begin
+  // Lock
+  LockDatabase();
+End;
+
+Procedure TForm1.MenuItem27Click(Sender: TObject);
+Begin
+  // Search
+  If Not Edit1.CanFocus Then exit;
+  Edit1.SetFocus;
+  Edit1.SelectAll;
+End;
+
+Procedure TForm1.Edit1Change(Sender: TObject);
+Begin
+  Button1Click(Nil);
+  If length(fLoadedDataSets) <> 0 Then StringGrid1.Row := StringGrid1.FixedRows;
+End;
+
+Procedure TForm1.Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
+  );
+Begin
+  If ((key = VK_RETURN) Or (key = VK_DOWN)) And (length(fLoadedDataSets) <> 0) Then Begin
+    key := 0;
+    StringGrid1.SetFocus;
+  End;
 End;
 
 Procedure TForm1.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
 Begin
+  If WindowState = wsNormal Then Begin
+    IniPropStorage1.WriteInteger('Width', Width);
+    IniPropStorage1.WriteInteger('Height', Height);
+  End;
+  Timer1.Enabled := false;
+  Application.RemoveOnUserInputHandler(@UserInput);
   fDataBase.free;
   fDataBase := Nil;
+  fHiddenControls.free;
+  fLockPanels.free;
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
@@ -495,12 +665,23 @@ End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
 Var
-  s: String;
+  index: Integer;
 Begin
   // Search
-  s := Edit1.Text;
-  fLoadedDataSets := fDataBase.LocateDataSets(s);
+  If (Not fDataBase.Connected) Or fLocked Then exit;
+  index := StringGrid1.Row;
+  ClearLoadedDataSets();
+  fLoadedDataSets := fDataBase.LocateDataSets(Edit1.Text);
+  SortDataSets(fLoadedDataSets);
   LoadDataSets();
+  If length(fLoadedDataSets) <> 0 Then StringGrid1.Row := max(1, min(index, length(fLoadedDataSets)));
+  If fClipboardText = '' Then ShowInfo(''); // Eine alte Meldung wie "gespeichert" stimmt evtl. nicht mehr
+End;
+
+Procedure TForm1.Button2Click(Sender: TObject);
+Begin
+  // Unlock, bzw. die zuletzt genutzte Datenbank öffnen
+  UnlockDatabase();
 End;
 
 Procedure TForm1.FormShow(Sender: TObject);
@@ -509,11 +690,20 @@ Var
 Begin
   If Form1ShowOnce Then Begin
     Form1ShowOnce := false;
+    Width := min(IniPropStorage1.ReadInteger('Width', Width), Screen.Width);
+    Height := min(IniPropStorage1.ReadInteger('Height', Height), Screen.Height);
+    SenderFormWhereMouseIs(self);
     s := IniPropStorage1.ReadString('LastDatabase', '');
     If s <> '' Then Begin
-      OpenDataBase(s);
+      If FileExists(s) Then Begin
+        fDatabaseFilename := s; // Damit die Startseite sie anbietet, wenn die Anmeldung abgebrochen wird
+        RefreshView();
+        OpenDataBase(s);
+      End
+      Else Begin
+        ShowInfo(Format(RF_FileNotFound, [s]));
+      End;
     End;
-    SenderFormWhereMouseIs(self);
   End;
 End;
 
@@ -570,6 +760,7 @@ End;
 Procedure TForm1.MenuItem5Click(Sender: TObject);
 Var
   d: TDataSet;
+  added: Boolean;
 Begin
   // Add
   If Not fDataBase.Connected Then Begin
@@ -578,17 +769,15 @@ Begin
   End;
   d := GetEmptyDataSet();
   Repeat
+    added := false;
     form2.Init(R_Add, d, false, false);
-    If form2.Showmodal <> mrOK Then exit;
+    If form2.Showmodal <> mrOK Then break;
     d := form2.GetData();
-    If fDataBase.AddDataSet(d, false) Then break;
-    ShowMessage(fDataBase.LastError); // Nochmal mit den selben Daten, sonst sind die Eingaben verloren
-  Until false;
-  ClearLoadedDataSets();
-  // Auswahl des gerade erstellten Datensatzes anzeigen
-  setlength(fLoadedDataSets, 1);
-  fLoadedDataSets[0] := d;
-  LoadDataSets();
+    added := fDataBase.AddDataSet(d, false);
+    If Not added Then MsgBox(fDataBase.LastError, MB_OK Or MB_ICONWARNING); // Nochmal mit den selben Daten, sonst sind die Eingaben verloren
+  Until added;
+  form2.ClearData();
+  If added Then ShowDataSet(d);
 End;
 
 Procedure TForm1.MenuItem6Click(Sender: TObject);
@@ -599,11 +788,11 @@ Begin
     exit;
   End;
   If Not fDataBase.Modified Then Begin
-    ShowMessage(R_NothingToSave);
+    ShowInfo(R_NothingToSave);
     exit;
   End;
   If FileExists(fDatabaseFilename) Then Begin
-    If SaveDatabase(fDatabaseFilename) Then ShowMessage(R_SaveDone);
+    SaveDatabase(fDatabaseFilename);
   End
   Else Begin
     MenuItem7Click(Nil);
@@ -619,12 +808,9 @@ Begin
   End;
   If SaveDialog1.Execute Then Begin
     If FileExists(SaveDialog1.FileName) And (CompareFilenames(SaveDialog1.FileName, fDatabaseFilename) <> 0) Then Begin
-      If ID_YES <> Application.MessageBox(PChar(Format(RF_OverwriteFile, [SaveDialog1.FileName])), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
+      If ID_YES <> MsgBox(Format(RF_OverwriteFile, [SaveDialog1.FileName]), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
     End;
-    If SaveDatabase(SaveDialog1.FileName) Then Begin
-      SetDatabaseFilename(SaveDialog1.FileName);
-      ShowMessage(R_SaveDone);
-    End;
+    If SaveDatabase(SaveDialog1.FileName) Then SetDatabaseFilename(SaveDialog1.FileName);
   End;
 End;
 
@@ -636,51 +822,102 @@ End;
 Procedure TForm1.StringGrid1ButtonClick(Sender: TObject; aCol, aRow: Integer);
 Begin
   If Not HasDataSetRow(aRow) Then Exit;
-  If acol = IndexPassword Then Begin // Copy PW to Clipboard
-    Clipboard.AsText := fLoadedDataSets[aRow - 1].Password;
-  End;
-  If acol = IndexUrl Then Begin
-    openurl(fLoadedDataSets[aRow - 1].PlattformURL);
-  End;
+  StringGrid1.Row := aRow;
+  If acol = IndexPassword Then MenuItem20Click(Nil); // Copy PW to Clipboard
+  If acol = IndexUrl Then MenuItem21Click(Nil);
 End;
 
 Procedure TForm1.StringGrid1DblClick(Sender: TObject);
 Var
+  p: TPoint;
+Begin
+  // Die Spaltenüberschriften und Knöpfe sollen nicht zum Bearbeiten führen
+  p := StringGrid1.MouseToCell(StringGrid1.ScreenToClient(Mouse.CursorPos));
+  If (p.x >= IndexDescription) And (p.y >= StringGrid1.FixedRows) Then EditDataSet();
+End;
+
+Procedure TForm1.StringGrid1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If (key = VK_RETURN) And (Shift = []) Then Begin
+    key := 0;
+    EditDataSet();
+  End;
+End;
+
+Procedure TForm1.StringGrid1MouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+Var
+  p: TPoint;
+Begin
+  // Das Kontextmenü muss sich auf die Zeile unter der Maus beziehen
+  If Button = mbRight Then Begin
+    p := StringGrid1.MouseToCell(point(x, y));
+    If p.y >= StringGrid1.FixedRows Then StringGrid1.Row := p.y;
+  End;
+End;
+
+Procedure TForm1.EditDataSet;
+Var
   d: TDataSet;
-  i, index: integer;
+  index: Integer;
+  edited: Boolean;
 Begin
   // Edit
   index := SelectedDataSet();
-  If index <> -1 Then Begin
-    form2.Init(R_Edit, fLoadedDataSets[index], true, false);
-    Case form2.Showmodal Of
-      mrOK: Begin
-          d := form2.GetData();
-          If fDataBase.OverwriteDataSet(d) Then Begin
-            fLoadedDataSets[index] := d; // Im Puffer auch Aktualisieren
-            StringGrid1.Cells[IndexDescription, index + 1] := d.Description;
-            StringGrid1.Cells[IndexUserName, index + 1] := d.UserName;
-          End
-          Else Begin
-            Showmessage(fDataBase.LastError);
-          End;
+  If index = -1 Then exit;
+  d := fLoadedDataSets[index];
+  form2.Init(R_Edit, d, true, false);
+  index := form2.Showmodal;
+  edited := form2.Changed();
+  If index = mrOK Then d := form2.GetData();
+  form2.ClearData();
+  Case index Of
+    mrOK: Begin
+        If Not edited Then exit;
+        If fDataBase.OverwriteDataSet(d) Then Begin
+          ShowDataSet(d);
+        End
+        Else Begin
+          Showmessage(fDataBase.LastError);
         End;
-      mrNo: Begin // Delete
-          If fDataBase.DeleteDataSet(form2.GetData()) Then Begin
-            ClearAndFree(fLoadedDataSets[index].Password);
-            For i := index To high(fLoadedDataSets) - 1 Do Begin
-              fLoadedDataSets[i] := fLoadedDataSets[i + 1];
-            End;
-            setlength(fLoadedDataSets, high(fLoadedDataSets));
-            StringGrid1.DeleteRow(index + 1);
-            RefreshStatusBar();
-          End
-          Else Begin
-            showmessage(fDataBase.LastError);
-          End;
-        End;
-    End;
+      End;
+    mrNo: DeleteDataSet(d);
   End;
+End;
+
+Procedure TForm1.DeleteDataSet(DataSet: TDataSet);
+Var
+  s: String;
+Begin
+  s := DataSet.Description;
+  If DataSet.UserName <> '' Then s := s + ' (' + DataSet.UserName + ')';
+  If ID_YES <> MsgBox(Format(RF_DeleteDataSet, [trim(s)]), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
+  If fDataBase.DeleteDataSet(DataSet) Then Begin
+    Button1Click(Nil);
+    ShowInfo(Format(RF_Deleted, [trim(s)]));
+  End
+  Else Begin
+    showmessage(fDataBase.LastError);
+  End;
+End;
+
+Procedure TForm1.ShowDataSet(Const DataSet: TDataSet);
+Var
+  i: Integer;
+Begin
+  Repeat
+    Button1Click(Nil);
+    For i := 0 To high(fLoadedDataSets) Do Begin
+      If Compare(fLoadedDataSets[i], DataSet) = 2 Then Begin
+        StringGrid1.Row := i + StringGrid1.FixedRows;
+        exit;
+      End;
+    End;
+    // Der Datensatz passt nicht zur aktuellen Suche
+    If Edit1.Text = '' Then break;
+    Edit1.Text := '';
+  Until false;
 End;
 
 Procedure TForm1.UniqueInstance1OtherInstance(Sender: TObject;
@@ -690,11 +927,25 @@ Begin
   Application.BringToFront;
 End;
 
+Function TForm1.MsgBox(Const Msg: String; Flags: Longint): Integer;
+Var
+  WasLocked: Boolean;
+Begin
+  WasLocked := fLocked;
+  Application.ModalStarted; // Application.MessageBox macht das nicht, LockDatabase muss aber wissen dass noch eine Frage offen ist
+  Try
+    result := Application.MessageBox(PChar(Msg), PChar(R_Warning), Flags);
+  Finally
+    Application.ModalFinished;
+  End;
+  If fLocked And (Not WasLocked) Then result := ID_CANCEL;
+End;
+
 Function TForm1.SecureDBIsSaved(Msg: String): TResult;
 Begin
   result := rOK;
   If fDataBase.Modified And fDataBase.Connected Then Begin
-    Case Application.MessageBox(PChar(Msg), PChar(R_Warning), MB_YESNOCANCEL Or MB_ICONWARNING) Of
+    Case MsgBox(Msg, MB_YESNOCANCEL Or MB_ICONWARNING) Of
       ID_YES: Begin
           MenuItem6Click(Nil);
           If fDataBase.Modified Then result := rCancel; // Speichern abgebrochen oder fehlgeschlagen
@@ -716,7 +967,7 @@ Begin
   aHint := '';
   // Arbeiten mehrere Leute mit der selben Datei, dann überschreibt sonst der Letzte die Änderungen aller anderen
   If (CompareFilenames(Filename, fDatabaseFilename) = 0) And fDataBase.FileChanged(Filename) Then Begin
-    If ID_YES <> Application.MessageBox(PChar(Format(RF_FileChanged, [Filename])), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
+    If ID_YES <> MsgBox(Format(RF_FileChanged, [Filename]), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
   End;
   // Gespeichert werden kann nur als der Benutzer der gerade angemeldet ist, egal welche Benutzer es in einer evtl. vorhandenen Datei gibt
   users := TStringList.Create;
@@ -734,6 +985,8 @@ Begin
     End;
   Until result;
   users.free;
+  RefreshDatabaseCaption();
+  If result Then ShowInfo(R_SaveDone);
 End;
 
 Function TForm1.PromptPassword(Const Database: String; UserToPreselect: String;
@@ -755,13 +1008,8 @@ Begin
 End;
 
 Procedure TForm1.ClearLoadedDataSets;
-Var
-  i: Integer;
 Begin
-  For i := 0 To high(fLoadedDataSets) Do Begin
-    ClearAndFree(fLoadedDataSets[i].Password);
-  End;
-  setlength(fLoadedDataSets, 0);
+  ClearAndFree(fLoadedDataSets);
   StringGrid1.RowCount := 1;
 End;
 
@@ -772,11 +1020,23 @@ Begin
 End;
 
 Procedure TForm1.ResetDatabaseView;
+Var
+  s: String;
+  ds: TDataSetArray;
+  i: Integer;
 Begin
-  If fUser <> '' Then
-    Clipboard.Clear;
+  // Den Zwischenspeicher wieder Löschen, auch wenn das Passwort im Bearbeiten Dialog von Hand kopiert wurde
+  s := Clipboard.AsText;
+  If s <> '' Then Begin
+    ds := fDataBase.LocateDataSets('');
+    For i := 0 To high(ds) Do Begin
+      If ds[i].Password = s Then fClipboardText := s;
+    End;
+    ClearClipboard();
+  End;
   fUser := '';
   Application.Title := 'PWM';
+  Edit1.Text := ''; // Vor der Liste, denn das füllt diese evtl. noch einmal
   ClearLoadedDataSets();
   RefreshStatusBar();
 End;
@@ -798,9 +1058,16 @@ Begin
   End;
   RefreshDataSetButtons();
   StringGrid1.AutoSizeColumns;
+  // Ist die Beschreibung sehr lang, dann soll trotzdem noch der Benutzername zu sehen sein
+  StringGrid1.ColWidths[IndexDescription] := min(StringGrid1.ColWidths[IndexDescription], Screen.Width Div 3);
   If IniPropStorage1.ReadBoolean('AdjustWidthAfterSearch', true) Then Begin
+    // Die letzte Spalte füllt immer den Rest des Fensters, deshalb muss ihre Breite aus den Texten ermittelt werden
     w := 0;
-    For i := 0 To StringGrid1.ColCount - 1 Do Begin
+    For i := 0 To high(fLoadedDataSets) Do Begin
+      w := max(w, StringGrid1.Canvas.TextWidth(fLoadedDataSets[i].UserName));
+    End;
+    w := w + Scale96ToForm(16) + GetSystemMetrics(SM_CXVSCROLL);
+    For i := 0 To IndexUserName - 1 Do Begin
       w := w + StringGrid1.ColWidths[i];
     End;
 {$IFDEF Windows}
@@ -808,9 +1075,10 @@ Begin
 {$ELSE}
     OSOffset := Scale96ToForm(5);
 {$ENDIF}
-    form1.Width := max(form1.Width, w + OSOffset);
+    form1.Width := max(form1.Width, min(w + OSOffset, Screen.Width));
   End;
   RefreshStatusBar();
+  RefreshDatabaseCaption();
 End;
 
 Procedure TForm1.RefreshDataSetButtons;
@@ -819,13 +1087,256 @@ Var
 Begin
   For Row := StringGrid1.FixedRows To StringGrid1.RowCount - 1 Do Begin
     StringGrid1.Cells[IndexPassword, Row] := R_Copy;
-    StringGrid1.Cells[IndexUrl, Row] := R_Open;
+    If trim(fLoadedDataSets[Row - StringGrid1.FixedRows].PlattformURL) <> '' Then
+      StringGrid1.Cells[IndexUrl, Row] := R_Open
+    Else
+      StringGrid1.Cells[IndexUrl, Row] := '';
   End;
 End;
 
 Procedure TForm1.RefreshStatusBar;
+Var
+  cnt: Integer;
 Begin
-  StatusBar1.Panels[0].Text := Format(RF_EntryCount, [StringGrid1.RowCount - 1]);
+  If fDataBase.Connected And (Not fLocked) Then Begin
+    cnt := length(fDataBase.LocateDataSets(''));
+    If cnt = length(fLoadedDataSets) Then
+      StatusBar1.Panels[0].Text := Format(RF_EntryCount, [cnt])
+    Else
+      StatusBar1.Panels[0].Text := Format(RF_EntryCountFiltered, [length(fLoadedDataSets), cnt]);
+  End
+  Else Begin
+    StatusBar1.Panels[0].Text := '';
+  End;
+End;
+
+Procedure TForm1.ShowInfo(Const aText: String);
+Begin
+  StatusBar1.Panels[1].Text := aText;
+End;
+
+Procedure TForm1.RefreshView;
+Var
+  opened: Boolean;
+Begin
+  opened := fDataBase.Connected And (Not fLocked);
+  GroupBox1.Visible := opened;
+  StringGrid1.Visible := opened;
+  Panel1.Visible := Not opened;
+  MenuItem4.Enabled := opened;
+  MenuItem6.Enabled := opened;
+  MenuItem7.Enabled := opened;
+  MenuItem26.Enabled := opened;
+  Button2.Visible := fDatabaseFilename <> '';
+  Button2.Caption := Format(RF_Unlock, [ExtractFileNameOnly(fDatabaseFilename)]);
+  Label2.Caption := R_NoDatabaseLoaded;
+  Label3.Caption := R_StartHint;
+  If fLocked And fDataBase.Modified Then Label3.Caption := R_LockedUnsaved;
+  RefreshStatusBar();
+  RefreshDatabaseCaption();
+  If Not Visible Then exit;
+  If opened Then
+    ActiveControl := Edit1
+  Else If Button2.Visible Then
+    ActiveControl := Button2
+  Else
+    ActiveControl := Button4;
+End;
+
+Procedure TForm1.LoadSecuritySettings;
+Begin
+  fClipboardTime := IniPropStorage1.ReadInteger('ClipboardTime', DefaultClipboardTime);
+  fLockTime := IniPropStorage1.ReadInteger('LockTime', DefaultLockTime);
+End;
+
+Procedure TForm1.CopyToClipboard(Const aText, aName: String);
+Const
+  // Damit bitten Passwortmanager Programme zur Verwaltung der Zwischenablage den Text nicht in ihren Verlauf aufzunehmen
+{$IFDEF Windows}
+  HintFormat = 'ExcludeClipboardContentFromMonitorProcessing';
+{$ELSE}
+  HintFormat = 'x-kde-passwordManagerHint';
+{$ENDIF}
+Var
+  s: String;
+Begin
+  If aText = '' Then Begin
+    ShowInfo(Format(RF_FieldIsEmpty, [aName]));
+    exit;
+  End;
+  s := 'secret';
+  Clipboard.AsText := aText;
+  Clipboard.AddFormat(RegisterClipboardFormat(HintFormat), s[1], length(s));
+  ClearAndFree(fClipboardText);
+  If fClipboardTime > 0 Then Begin
+    fClipboardText := aText;
+    fClipboardName := aName;
+    fClipboardClearTime := now + fClipboardTime / SecsPerDay;
+    Timer1Timer(Nil);
+  End
+  Else Begin
+    ShowInfo(Format(RF_Copied, [aName]));
+  End;
+End;
+
+Procedure TForm1.ClearClipboard;
+Begin
+  If fClipboardText = '' Then exit;
+  // Hat der Benutzer in der Zwischenzeit etwas anderes kopiert, dann bleibt das erhalten
+  If Clipboard.AsText = fClipboardText Then Clipboard.AsText := '';
+  ClearAndFree(fClipboardText);
+End;
+
+Procedure TForm1.Timer1Timer(Sender: TObject);
+Var
+  t: Integer;
+Begin
+  If fClipboardText <> '' Then Begin
+    t := round((fClipboardClearTime - now) * SecsPerDay);
+    If t > 0 Then Begin
+      ShowInfo(Format(RF_CopiedCountdown, [fClipboardName, t]));
+    End
+    Else Begin
+      ClearClipboard();
+      ShowInfo(R_ClipboardCleared);
+    End;
+  End;
+  // Solange gesperrt ist wird geprüft, ob die Datenbank inzwischen aus dem Speicher entfernt werden kann
+  If fLocked Or ((fLockTime > 0) And (abs(now - fLastInput) * MinsPerDay >= fLockTime)) Then LockDatabase();
+End;
+
+Procedure TForm1.UserInput(Sender: TObject; Msg: Cardinal);
+Begin
+  fLastInput := now;
+End;
+
+Procedure TForm1.LockDatabase;
+Var
+  unload: Boolean;
+Begin
+  If Not fDataBase.Connected Then exit;
+  // Gibt es nichts zu verlieren, dann wird die Datenbank aus dem Speicher entfernt und beim Entsperren neu geladen
+  unload := (Application.ModalLevel = 0) And (Not fDataBase.Modified) And FileExists(fDatabaseFilename);
+  If fLocked And (Not unload) Then exit;
+  If Not fLocked Then Begin
+    If CancelPasswordPrompts() Then exit; // Der Timer sperrt danach
+    fLocked := true; // Ab jetzt füllt die Suche die Liste nicht mehr
+    ResetDatabaseView();
+    HideDialogs();
+    ShowInfo('');
+  End;
+  If unload Then Begin
+    fDataBase.free;
+    fDataBase := TPWM.Create();
+    fLocked := false;
+    RestoreDialogs(); // Sind alle schon geschlossen
+  End;
+  RefreshView();
+  Label2.Caption := R_Locked;
+End;
+
+Function TForm1.CancelPasswordPrompts: Boolean;
+Var
+  i: Integer;
+  f: TCustomForm;
+Begin
+  // Alle Dialoge die HideDialogs nicht kennt fragen nach einem Passwort oder einer Datenbank auf dem Server, was sie aufgerufen hat soll nicht weiter laufen
+  result := false;
+  For i := 0 To Screen.CustomFormCount - 1 Do Begin
+    f := Screen.CustomForms[i];
+    If (Not (fsModal In f.FormState)) Or (f = form2) Or (f = form3) Or (f = form5) Or (f = form6) Or (f = form7) Or (f = form8) Then continue;
+    f.ModalResult := mrCancel;
+    result := true;
+  End;
+End;
+
+Procedure TForm1.UnlockDatabase;
+Var
+  pw: TUser;
+  users: TStringList;
+  aHint: String;
+Begin
+  If Not fLocked Then Begin
+    OpenDatabase(fDatabaseFilename);
+    exit;
+  End;
+  aHint := '';
+  users := TStringList.Create;
+  users.Add(fDataBase.AktualUser);
+  Repeat
+    pw := form4.Execute(Format(RF_PasswordPrompt, [ExtractFileNameOnly(fDatabaseFilename)]), aHint, users, '', false);
+    If pw.Password = '' Then break;
+    fLocked := Not fDataBase.CheckPassword(pw);
+    ClearAndFree(pw.Password);
+    aHint := R_InvalidPassword;
+  Until Not fLocked;
+  users.free;
+  If Not fLocked Then Begin
+    fUser := fDataBase.AktualUser;
+    SetDatabaseFilename(fDatabaseFilename);
+    RestoreDialogs();
+    RefreshView();
+    Button1Click(Nil);
+  End;
+End;
+
+Procedure TForm1.HideDialogs;
+Var
+  dialogs: Array[0..5] Of TForm;
+  i, j: Integer;
+  p: TPanel;
+  b: TButton;
+  hidden: Boolean;
+Begin
+  If Not fLocked Then exit;
+  // Ist noch ein Dialog offen, dann werden nur dessen Inhalte versteckt, damit keine Eingaben verloren gehen
+  dialogs[0] := form2;
+  dialogs[1] := form3;
+  dialogs[2] := form5;
+  dialogs[3] := form6;
+  dialogs[4] := form7;
+  dialogs[5] := form8;
+  For i := 0 To high(dialogs) Do Begin
+    hidden := Not dialogs[i].Visible;
+    For j := 0 To fLockPanels.Count - 1 Do Begin
+      If TPanel(fLockPanels[j]).Parent = dialogs[i] Then hidden := true;
+    End;
+    If hidden Then continue;
+    For j := 0 To dialogs[i].ControlCount - 1 Do Begin
+      If dialogs[i].Controls[j].Visible Then Begin
+        fHiddenControls.Add(dialogs[i].Controls[j]);
+        dialogs[i].Controls[j].Visible := false;
+      End;
+    End;
+    p := TPanel.Create(self);
+    p.Parent := dialogs[i];
+    p.Align := alClient;
+    p.Caption := '';
+    b := TButton.Create(p);
+    b.Parent := p;
+    b.AutoSize := true;
+    b.Caption := Button2.Caption;
+    b.AnchorHorizontalCenterTo(p);
+    b.AnchorVerticalCenterTo(p);
+    b.OnClick := @Button2Click;
+    fLockPanels.Add(p);
+    dialogs[i].ActiveControl := b;
+  End;
+End;
+
+Procedure TForm1.RestoreDialogs;
+Var
+  i: Integer;
+Begin
+  For i := 0 To fLockPanels.Count - 1 Do Begin
+    TPanel(fLockPanels[i]).Visible := false;
+    Application.ReleaseComponent(TPanel(fLockPanels[i])); // Der Knopf darauf wird evtl. gerade noch ausgeführt
+  End;
+  fLockPanels.Clear;
+  For i := 0 To fHiddenControls.Count - 1 Do Begin
+    TControl(fHiddenControls[i]).Visible := true;
+  End;
+  fHiddenControls.Clear;
 End;
 
 Procedure TForm1.SetDatabase(Const NewDataBase: TPWM; Const Filename: String);
@@ -834,7 +1345,12 @@ Begin
   fDataBase.free;
   fDataBase := NewDataBase;
   fUser := fDataBase.AktualUser;
+  fLocked := false;
+  RestoreDialogs();
   SetDatabaseFilename(Filename);
+  ShowInfo('');
+  RefreshView();
+  Button1Click(Nil);
 End;
 
 Procedure TForm1.SetDatabaseFilename(Const Filename: String);
@@ -846,27 +1362,35 @@ Begin
 End;
 
 Procedure TForm1.RefreshDatabaseCaption;
+Var
+  s: String;
 Begin
-  If fDataBase.Connected Then
-    Caption := Format(RF_ConnectedAs, [fUser, ExtractFileNameOnly(fDatabaseFilename)])
-  Else
-    Caption := R_NoDatabaseLoaded;
+  If fDataBase.Connected Then Begin
+    s := Format(RF_ConnectedAs, [fDataBase.AktualUser, ExtractFileNameOnly(fDatabaseFilename)]);
+    If fDataBase.Modified Then s := s + ' *';
+  End
+  Else Begin
+    s := R_NoDatabaseLoaded;
+  End;
+  If Caption <> s Then Caption := s;
 End;
 
 Procedure TForm1.MergeDataBase(Const DatabaseFilename: String; Const DatabaseName: String);
 Var
-  i, c: Integer;
+  i, added, overwritten: Integer;
+  first: TDataSet; // Wird nach dem Zusammenführen ausgewählt
   msg, extended: String;
 Begin
   If form3.Merge(DatabaseFilename, DatabaseName, fUser, fDataBase.LocateDataSets('')) = mrOK Then Begin
     msg := '';
     extended := '';
-    setlength(fLoadedDataSets, length(Form3.DataSetsToAdd) + length(form3.DataSetsToOverwrite));
-    c := 0;
+    added := 0;
+    overwritten := 0;
+    first := GetEmptyDataSet();
     For i := 0 To high(Form3.DataSetsToAdd) Do Begin
       If fDataBase.AddDataSet(Form3.DataSetsToAdd[i], fDataBase.AktualUserRights = urAdminRights) Then Begin
-        fLoadedDataSets[c] := Form3.DataSetsToAdd[i];
-        c := c + 1;
+        If added = 0 Then first := Form3.DataSetsToAdd[i];
+        added := added + 1;
       End
       Else Begin
         If fDataBase.LastError = '' Then Begin
@@ -880,8 +1404,8 @@ Begin
     setlength(Form3.DataSetsToAdd, 0);
     For i := 0 To high(form3.DataSetsToOverwrite) Do Begin
       If fDataBase.OverwriteDataSet(form3.DataSetsToOverwrite[i]) Then Begin
-        fLoadedDataSets[c] := Form3.DataSetsToOverwrite[i];
-        c := c + 1;
+        If (added = 0) And (overwritten = 0) Then first := Form3.DataSetsToOverwrite[i];
+        overwritten := overwritten + 1;
       End
       Else Begin
         msg := msg + LineEnding + fDataBase.LastError;
@@ -894,10 +1418,8 @@ Begin
     If msg <> '' Then Begin
       ShowMessage(trim(msg));
     End;
-    If c <> length(fLoadedDataSets) Then Begin
-      setlength(fLoadedDataSets, c);
-    End;
-    LoadDataSets();
+    ShowDataSet(first);
+    ShowInfo(Format(RF_MergeDone, [added, overwritten]));
   End;
 End;
 
@@ -907,7 +1429,10 @@ Var
   aHint: String;
   NewDataBase: TPWM;
 Begin
-  If Not FileExists(Filename) Then exit;
+  If Not FileExists(Filename) Then Begin
+    ShowMessage(Format(RF_FileNotFound, [Filename]));
+    exit;
+  End;
   aHint := '';
   Repeat
     pw := PromptPassword(Filename, IniPropStorage1.ReadString('LastUser', ''), aHint);

@@ -9,6 +9,7 @@ object Form5: TForm5
   KeyPreview = True
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
+  OnClose = FormClose
   OnCreate = FormCreate
   OnKeyDown = FormKeyDown
   OnShow = FormShow

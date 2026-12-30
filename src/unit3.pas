@@ -170,6 +170,7 @@ Begin
       form2.Showmodal;
     End;
   End;
+  form2.ClearData();
 End;
 
 Function TForm3.LoadMergeList(): integer;
@@ -304,6 +305,9 @@ Begin
       InitResultDataSets();
     End;
   End;
+  StringGrid1.RowCount := 1;
+  ClearAndFree(fNew);
+  ClearAndFree(fAktual);
 End;
 
 End.
