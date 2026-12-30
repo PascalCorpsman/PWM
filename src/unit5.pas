@@ -35,6 +35,8 @@ Type
     Button6: TButton;
     Button7: TButton;
     Button8: TButton;
+    RotateMasterKeyButton: TButton;
+    RotationSaveDialog: TSaveDialog;
     CheckBox1: TCheckBox;
     CheckListBox1: TCheckListBox;
     Label1: TLabel;
@@ -50,12 +52,17 @@ Type
     Procedure Button6Click(Sender: TObject);
     Procedure Button7Click(Sender: TObject);
     Procedure Button8Click(Sender: TObject);
+    Procedure RotateMasterKeyButtonClick(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
   private
     fDatabase: TPWM;
     fDatasets: TDataSetArray;
+    fRotatedDatabaseFilename: String;
+    Function RequestRotationPassword(Const UserName: String;
+      Out Password: String): Boolean;
   public
+    Property RotatedDatabaseFilename: String read fRotatedDatabaseFilename;
     Procedure InitData(Const DataBase: TPWM);
 
   End;
@@ -67,7 +74,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit6, unit7, LCLType, ulanguage;
+Uses unit6, unit7, LCLType, ulanguage, upwmcrypto;
 
 { TForm5 }
 
@@ -232,6 +239,32 @@ Begin
   End;
 End;
 
+Function TForm5.RequestRotationPassword(Const UserName: String;
+  Out Password: String): Boolean;
+Begin
+  Password := PasswordBox(RotateMasterKeyButton.Caption,
+    Format(RF_EnterPasswordFor, [UserName]));
+  Result := Password <> '';
+End;
+
+Procedure TForm5.RotateMasterKeyButtonClick(Sender: TObject);
+Begin
+  If MessageDlg(R_RotationExplanation, mtConfirmation, [mbOK, mbCancel], 0) <> mrOK Then Exit;
+  If Not RotationSaveDialog.Execute Then Exit;
+  Try
+    If fDatabase.RotateMasterKey(RotationSaveDialog.FileName, @RequestRotationPassword) Then Begin
+      fRotatedDatabaseFilename := RotationSaveDialog.FileName;
+      ModalResult := mrOK;
+    End
+    Else If fDatabase.LastError <> '' Then
+      ShowMessage(fDatabase.LastError);
+  Except
+    On E: EStreamError Do ShowMessage(Format(RF_RotationSaveFailed, [E.Message]));
+    On E: EOSError Do ShowMessage(Format(RF_RotationSaveFailed, [E.Message]));
+    On E: EPWMCryptoError Do ShowMessage(Format(RF_RotationSaveFailed, [E.Message]));
+  End;
+End;
+
 Procedure TForm5.InitData(Const DataBase: TPWM);
   Procedure Quick(li, re: integer);
   Var
@@ -265,6 +298,7 @@ Var
   sl, l: TStringList;
   i: Integer;
 Begin
+  fRotatedDatabaseFilename := '';
   fDatabase := DataBase;
   ListBox1.Clear;
   sl := fDataBase.getUserList;
@@ -286,6 +320,7 @@ Begin
   button1.Enabled := fDataBase.AktualUserRights = urAdminRights;
   Checkbox1.Enabled := fDataBase.AktualUserRights = urAdminRights;
   button3.Enabled := fDataBase.AktualUserRights = urAdminRights;
+  RotateMasterKeyButton.Visible := fDataBase.AktualUserRights = urAdminRights;
   SenderFormWhereMouseIs(self);
 End;
 

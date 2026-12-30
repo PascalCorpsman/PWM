@@ -70,6 +70,10 @@
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
+        <Filename Value="upwmcrypto.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="ressourcestrings.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit>

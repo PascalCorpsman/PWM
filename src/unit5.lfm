@@ -153,4 +153,21 @@ object Form5: TForm5
     TabOrder = 10
     OnClick = Button8Click
   end
+  object RotateMasterKeyButton: TButton
+    Left = 216
+    Height = 25
+    Top = 8
+    Width = 184
+    Anchors = [akTop, akRight]
+    Caption = 'Rotate vault key ...'
+    TabOrder = 11
+    Visible = False
+    OnClick = RotateMasterKeyButtonClick
+  end
+  object RotationSaveDialog: TSaveDialog
+    DefaultExt = '.db'
+    Filter = 'Database|*.db|All|*.*'
+    Left = 288
+    Top = 88
+  end
 end

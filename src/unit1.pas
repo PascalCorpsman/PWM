@@ -184,6 +184,8 @@ Type
     Function SecureDBIsSaved(Msg: String): TResult;
 
     Procedure ClearLCL();
+    Procedure ResetDatabaseView();
+    Function HasDataSetRow(Row: Integer): Boolean;
     Procedure LoadDataSets();
     Procedure RefreshDataSetButtons();
     Procedure RefreshStatusBar();
@@ -228,7 +230,6 @@ Procedure TForm1.FormCreate(Sender: TObject);
 Begin
   Application.Title := 'PWM';
   caption := R_NoDatabaseLoaded;
-  Randomize;
   Edit1.Text := '';
   fDataBase := TPWM.Create();
   StringGrid1.RowCount := 1;
@@ -327,7 +328,7 @@ Begin
   If (SelectedRow <= 0) And (StringGrid1.RowCount > 1) Then Begin
     SelectedRow := 1;
   End;
-  If (SelectedRow > 0) And (SelectedRow < StringGrid1.RowCount) Then Begin
+  If HasDataSetRow(SelectedRow) Then Begin
     Clipboard.AsText := StringGrid1.Cells[IndexUserName, SelectedRow];
   End
   Else Begin
@@ -336,6 +337,8 @@ Begin
 End;
 
 Procedure TForm1.MenuItem14Click(Sender: TObject);
+Var
+  Filename: String;
 Begin
   // User Management
   If Not fDataBase.Connected Then Begin
@@ -344,6 +347,15 @@ Begin
   End;
   form5.InitData(fDataBase);
   form5.ShowModal;
+  Filename := Form5.RotatedDatabaseFilename;
+  If Filename <> '' Then Begin
+    IniPropStorage1.WriteString('LastDatabase', Filename);
+    SetDatabaseCaption(fDataBase.AktualUser, Filename);
+    Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
+    ShowMessage(R_RotationDone);
+  End;
+  If Length(fLoadedDataSets) > 0 Then
+    Button1Click(Nil);
 End;
 
 Procedure TForm1.MenuItem16Click(Sender: TObject);
@@ -352,7 +364,7 @@ Begin
   If (SelectedRow <= 0) And (StringGrid1.RowCount > 1) Then Begin
     SelectedRow := 1;
   End;
-  If (SelectedRow > 0) And (SelectedRow < StringGrid1.RowCount) Then Begin
+  If HasDataSetRow(SelectedRow) Then Begin
     Clipboard.AsText := fLoadedDataSets[SelectedRow - 1].PlattformURL;
   End
   Else Begin
@@ -473,17 +485,12 @@ Begin
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
-Var
-  i: Integer;
 Begin
   If SecureDBIsSaved(R_CloseWithoutSave) = rCancel Then Begin
     CanClose := false;
     exit;
   End;
-  Clipboard.AsText := ''; // Den Zwischenspeicher wieder Löschen
-  For i := 0 To high(fLoadedDataSets) Do Begin
-    ClearAndFree(fLoadedDataSets[i].Password);
-  End;
+  ResetDatabaseView();
 End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
@@ -540,16 +547,22 @@ Begin
       ShowMessage(R_InvalidNewDatabasePassword);
     End
     Else Begin
-      fDataBase.Clear(pw.Password);
-      fDataBase.FlushData(); // Sonst kann man eine Leere Datenbank nicht speichern
-      If fDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
+      Try
+        ResetDatabaseView();
+        fDataBase.Clear(pw.Password);
+        SetDatabaseCaption('', '');
+        fDataBase.FlushData(); // Sonst kann man eine Leere Datenbank nicht speichern
+        If fDataBase.SaveToFile(SaveDialog1.FileName, pw) Then Begin
+          fUser := pw.UserName;
+          IniPropStorage1.WriteString('LastDatabase', SaveDialog1.Filename);
+          SetDatabaseCaption(pw.UserName, SaveDialog1.Filename);
+          Application.Title := 'PWM: ' + ExtractFileNameOnly(SaveDialog1.Filename);
+        End
+        Else Begin
+          ShowMessage(fDataBase.LastError);
+        End;
+      Finally
         ClearAndFree(pw.Password);
-        IniPropStorage1.WriteString('LastDatabase', SaveDialog1.Filename);
-        SetDatabaseCaption(pw.UserName, SaveDialog1.Filename);
-        Application.Title := 'PWM: ' + ExtractFileNameOnly(SaveDialog1.Filename);
-      End
-      Else Begin
-        ShowMessage(fDataBase.LastError);
       End;
     End;
   End;
@@ -638,6 +651,7 @@ End;
 
 Procedure TForm1.StringGrid1ButtonClick(Sender: TObject; aCol, aRow: Integer);
 Begin
+  If Not HasDataSetRow(aRow) Then Exit;
   If acol = IndexPassword Then Begin // Copy PW to Clipboard
     Clipboard.AsText := fLoadedDataSets[aRow - 1].Password;
   End;
@@ -652,7 +666,7 @@ Var
   i: integer;
 Begin
   // Edit
-  If SelectedRow <> -1 Then Begin
+  If HasDataSetRow(SelectedRow) Then Begin
     form2.Init(R_Edit, fLoadedDataSets[SelectedRow - 1], true, false);
     Case form2.Showmodal Of
       mrOK: Begin
@@ -777,6 +791,27 @@ Begin
   SelectedRow := -1;
 End;
 
+Procedure TForm1.ResetDatabaseView;
+Var
+  i: Integer;
+Begin
+  If fUser <> '' Then
+    Clipboard.Clear;
+  fUser := '';
+  Application.Title := 'PWM';
+  For i := 0 To High(fLoadedDataSets) Do
+    ClearAndFree(fLoadedDataSets[i].Password);
+  fLoadedDataSets := Nil;
+  ClearLCL();
+  RefreshStatusBar();
+End;
+
+Function TForm1.HasDataSetRow(Row: Integer): Boolean;
+Begin
+  Result := fDataBase.Connected And (Row > 0) And
+    (Row <= Length(fLoadedDataSets)) And (Row < StringGrid1.RowCount);
+End;
+
 Procedure TForm1.LoadDataSets;
 Var
   w, i, OSOffset: Integer;
@@ -882,7 +917,6 @@ Var
   PW: TUser;
   retry: Boolean;
 Begin
-  Application.Title := 'PWM';
   If Not FileExists(Filename) Then exit;
   retry := true;
   Repeat
@@ -891,23 +925,27 @@ Begin
       retry := false;
     End
     Else Begin
-      fDataBase.Clear('');
-      If fDataBase.LoadFromFile(FileName, pw) Then Begin
-        fUser := PW.UserName;
-        SetDatabaseCaption(pw.UserName, Filename);
-        IniPropStorage1.WriteString('LastDatabase', Filename);
-        ClearAndFree(pw.Password);
-        Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
-        retry := false;
-      End
-      Else Begin
-        fUser := ''; // Die DB ist nicht geladen
-        If fDataBase.LastError <> '' Then Begin
-          ShowMessage(Format(RF_Error, [fDataBase.LastError]));
+      Try
+        ResetDatabaseView();
+        fDataBase.Clear('');
+        SetDatabaseCaption('', '');
+        If fDataBase.LoadFromFile(FileName, pw) Then Begin
+          fUser := PW.UserName;
+          SetDatabaseCaption(pw.UserName, Filename);
+          IniPropStorage1.WriteString('LastDatabase', Filename);
+          Application.Title := 'PWM: ' + ExtractFileNameOnly(Filename);
+          retry := false;
         End
         Else Begin
-          ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(Filename)]));
+          If fDataBase.LastError <> '' Then Begin
+            ShowMessage(Format(RF_Error, [fDataBase.LastError]));
+          End
+          Else Begin
+            ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(Filename)]));
+          End;
         End;
+      Finally
+        ClearAndFree(pw.Password);
       End;
     End;
   Until Not retry;

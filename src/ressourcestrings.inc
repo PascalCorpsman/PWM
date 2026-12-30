@@ -6,7 +6,7 @@ Resourcestring
     '   This program is postcardware, see Homepage' + LineEnding +
     '   for further details.' + LineEnding + LineEnding +
     'Warranty: There is no warranty use on your own risk!' + LineEnding + LineEnding +
-    'Encryption algorithm: Rijndael (4096-Bit Key)' + LineEnding + LineEnding +
+    'Encryption algorithm: Rijndael' + LineEnding + LineEnding +
     'Descrption:' + LineEnding +
     '   This is a simple password manager' + LineEnding +
     '   do not leave the programm open for long times' + LineEnding +
@@ -34,6 +34,12 @@ Resourcestring
   R_View = 'View';
   R_StoreDataSetFailed = 'Error could not store dataset into database.';
   R_SaveDone = 'Save done.';
+  R_RotationAdminRequired = 'Only an administrator of the open database can rotate the vault key.';
+  R_RotationExplanation = 'Each account must enter its current password. PWM will write a new database with a fresh vault key and continue using that file. The original file is not changed.';
+  R_RotationDone = 'The vault key was rotated and the new database is now open. The original file was not changed.';
+  RF_RotationSaveFailed = 'Could not save the rotated database: %s';
+  R_DatabaseWriteIncomplete = 'The encrypted database was not written completely.';
+  RF_IncompleteDatabaseNotRemoved = 'The incomplete database could not be removed: %s';
   R_Warning = 'Warning';
   RF_PasswordPrompt = 'Please enter password for: %s';
   R_Copy = 'Copy';
@@ -45,6 +51,9 @@ Resourcestring
   R_Letters = 'Letters';
   R_SpecialCharacters = 'Special charactes';
   R_Numbers = 'Numbers';
+  R_NoPasswordCharacters = 'No characters match the password generator settings.';
+  RF_CryptoRandomFailed = 'The operating system could not provide secure random data (%s).';
+  R_CryptoRandomEmpty = 'The operating system returned no secure random data.';
   R_OnlyUppercase = 'only uppercase';
   R_LoadSourceFailed = 'Error could not load source database.';
   R_MergeInvalidPassword = 'Invalid password';

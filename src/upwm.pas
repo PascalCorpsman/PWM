@@ -79,6 +79,10 @@ Type
     EncryptedContent: TMemoryStream; // Der Verschlüsselte Content
   End;
 
+  TUserDataArray = Array Of TUserData;
+  TRequestRotationPassword = Function(Const UserName: String;
+    Out Password: String): Boolean Of Object;
+
   TDataSet = Object
   private
     // ---- Alles ab hier wird nicht gespeichert
@@ -101,7 +105,7 @@ Type
   TPWM = Class(specialize TDataBase < TDataSet > )
   private
     fConnected: Boolean;
-    fUsers: Array Of TUserData;
+    fUsers: TUserDataArray;
     fAuser: String; // Der Gerade eingelogte User
     fAUserRights: uint8; // Die Userrechte des gerade eingeloggten Users - Das ist Redundant zu fusers[faUser].content.Rights !!
     fmodified: Boolean; // True, wenn die Datenbank sich geändert hat.
@@ -123,6 +127,8 @@ Type
     Function LoadFromStream(Const Stream: TStream): Boolean; override;
     Class Function UserDataFromStream(Const Stream: TStream): TUserData;
     Procedure UserDataToStream(Const Stream: TStream; Data: TUserData);
+    Procedure WriteEncryptedDatabase(Const Stream: TStream;
+      Const Users: TUserDataArray; Const MasterKey: String);
     Function GetRandomKey(): String;
     Function EnCryptContent(PassPhrase: String; Const Content: TUserContent): TMemoryStream;
     Function DecryptContent(Const Stream: Tstream; PassPhrase: String): TUserContent;
@@ -156,6 +162,8 @@ Type
     Function RemoveUser(Const DataSet: TDataSet; User: String): Boolean;
     Procedure AddUser(Const DataSet: TDataSet; User: String);
     Function ChangePassword(Const User: TUser; NewPassword: String): Boolean;
+    Function RotateMasterKey(Const Filename: String;
+      RequestPassword: TRequestRotationPassword): Boolean;
 
     Function SaveToFile(Const Filename: String; Const User: TUser): Boolean;
     Function LoadFromFile(Const Filename: String; Const User: TUser): Boolean;
@@ -173,7 +181,13 @@ Procedure SenderFormWhereMouseIs(Const Form: TForm);
 
 Implementation
 
-Uses Controls, math, ulanguage;
+Uses Controls, math, ulanguage, upwmcrypto, LazFileUtils
+{$IFDEF Windows}
+  , Windows
+{$ELSE}
+  , BaseUnix
+{$ENDIF}
+  ;
 
 Procedure Nop;
 Begin
@@ -307,10 +321,14 @@ Begin
   For i := 0 To high(fUsers) Do Begin
     fusers[i].EncryptedContent.free;
   End;
+  fUsers := Nil;
+  fAUser := '';
+  fAUserRights := urNoRights;
+  If AdminPW = '' Then Exit;
+  ct.MasterKey := GetRandomKey();
   setlength(fUsers, 1);
   fUsers[0].UserName := 'Admin';
   ct.Rights := urAdminRights;
-  ct.MasterKey := GetRandomKey();
   fUsers[0].EncryptedContent := EncryptContent(AdminPW, ct);
   fUsers[0].Content.Rights := urAdminRights;
   fAuser := 'Admin';
@@ -669,90 +687,200 @@ Begin
   FLastError := Format(RF_PasswordChangeUserNotFound, [user.UserName]);
 End;
 
+Procedure TPWM.WriteEncryptedDatabase(Const Stream: TStream;
+  Const Users: TUserDataArray; Const MasterKey: String);
+Var
+  Cipher: TDCP_rijndael;
+  DataStream: TMemoryStream;
+  Salt: UInt32;
+  i: Integer;
+  UserCount: UInt8;
+  PayloadStart: Int64;
+Begin
+  Salt := 0;
+  FillCryptoRandom(Salt, SizeOf(Salt));
+  Stream.WriteBuffer(PWM_FileVersion, SizeOf(PWM_FileVersion));
+  Stream.WriteBuffer(Salt, SizeOf(Salt));
+  UserCount := Length(Users);
+  Stream.WriteBuffer(UserCount, SizeOf(UserCount));
+  For i := 0 To High(Users) Do
+    UserDataToStream(Stream, Users[i]);
+
+  DataStream := TMemoryStream.Create;
+  Try
+    WriteMagicHeader(DataStream);
+    SaveToStream(DataStream);
+    DataStream.Position := 0;
+    PayloadStart := Stream.Position;
+    Cipher := TDCP_rijndael.Create(Nil);
+    Try
+      Cipher.InitStr(IntToStr(Salt) + MasterKey + IntToStr(Salt), TDCP_sha256);
+      Cipher.CipherMode := cmCBC;
+      Cipher.EncryptStream(DataStream, Stream, DataStream.Size);
+      If Stream.Position - PayloadStart <> DataStream.Size Then
+        Raise EWriteError.Create(R_DatabaseWriteIncomplete);
+    Finally
+      Cipher.Free;
+    End;
+  Finally
+    DataStream.Free;
+  End;
+End;
+
 Function TPWM.SaveToFile(Const Filename: String; Const User: TUser): Boolean;
 Var
-  EncrytpStream: TDCP_rijndael;
   fs: TFileStream;
   fm: TMemoryStream;
-  DataStream: TMemoryStream;
-  fSalt: UInt32;
   i: Integer;
-  fMasterKey: String;
-  c: uint8;
+  Users: TUserDataArray;
+  NewWrapper: TMemoryStream;
   ct: TUserContent;
 Begin
-  result := false;
-  If (Not fmodified) Then Begin
-    result := true;
-    exit; // Wenn Sich nichts geändert hat muss auch nichts gespeichert werden ..
-  End;
-  If (User.UserName = '') Then Begin
+  FLastError := '';
+  If Not fModified Then Exit(True);
+  Result := False;
+  If (User.UserName = '') Or (fAUser <> User.UserName) Then Begin
     FLastError := R_SaveInvalidUser;
-    exit;
+    Exit;
   End;
-  If (fAuser <> User.UserName) Then Begin
-    FLastError := R_SaveInvalidUser;
-    exit;
-  End;
-
-  fm := TMemoryStream.Create;
-  // Dateiversion
-  fm.Write(PWM_FileVersion, SizeOf(PWM_FileVersion));
-  // Salt
-  fSalt := Random($FFFFFFFF);
-  fm.Write(fSalt, SizeOf(fSalt));
-  c := length(Fusers);
-  fm.Write(c, SizeOf(c));
-  fMasterKey := '';
-  // Speichern der Ganzen User und dabei Extrahieren des Hauptschlüssels
-  For i := 0 To high(fUsers) Do Begin
-    // Aus dem Content des Users kann der Masterkey berechnet werden.
-    If fUsers[i].UserName = User.UserName Then Begin
-      ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
-      fMasterKey := ct.MasterKey;
-      If fMasterKey = '' Then Begin // Plausicheck
-        fm.free;
-        FLastError := R_MasterKeyUnavailable;
-        exit;
+  For i := 0 To High(fUsers) Do Begin
+    If fUsers[i].UserName <> User.UserName Then Continue;
+    ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
+    If ct.MasterKey = '' Then Break;
+    Users := Copy(fUsers);
+    NewWrapper := EnCryptContent(User.Password, ct);
+    Try
+      Users[i].EncryptedContent := NewWrapper;
+      fm := TMemoryStream.Create;
+      Try
+        WriteEncryptedDatabase(fm, Users, ct.MasterKey);
+        fs := TFileStream.Create(Filename, fmCreate Or fmOpenWrite);
+        Try
+          fm.Position := 0;
+          fs.CopyFrom(fm, fm.Size);
+        Finally
+          fs.Free;
+        End;
+      Finally
+        fm.Free;
       End;
-      // Wir haben den Masterkey dann können wir ihn beim User auch gleich noch mal neu
-      // Verschlüsseln, => Würde man die Identische Datenbank wieder speichern
-      //                   ändert sich so maximal viel ;)
-      fUsers[i].EncryptedContent.free;
-      fUsers[i].EncryptedContent := EnCryptContent(user.Password, ct);
+      fUsers[i].EncryptedContent.Free;
+      fUsers[i].EncryptedContent := NewWrapper;
+      NewWrapper := Nil;
+    Finally
+      NewWrapper.Free;
+      ClearAndFree(ct.MasterKey);
     End;
-    UserDataToStream(fm, fUsers[i]);
+    fModified := False;
+    fConnected := True;
+    Exit(True);
   End;
-  If fMasterKey = '' Then Begin
+  FLastError := R_MasterKeyUnavailable;
+End;
+
+Procedure SaveNewDatabaseFile(Const Filename: String; Const Data: TStream);
+Var
+  Handle: THandle;
+  Stream: THandleStream;
+  Saved: Boolean;
+Begin
+{$IFDEF Windows}
+  Handle := CreateFileW(PWideChar(UTF8Decode(Filename)), GENERIC_WRITE, 0, Nil,
+    CREATE_NEW, FILE_ATTRIBUTE_NORMAL, 0);
+{$ELSE}
+  Handle := fpOpen(PChar(Filename), O_WRONLY Or O_CREAT Or O_EXCL, &600);
+{$ENDIF}
+  If Handle = feInvalidHandle Then
+    RaiseLastOSError;
+  Saved := False;
+  Try
+    Stream := THandleStream.Create(Handle);
+    Try
+      Data.Position := 0;
+      Stream.CopyFrom(Data, Data.Size);
+      If Stream.Position <> Data.Size Then
+        Raise EWriteError.Create(R_DatabaseWriteIncomplete);
+      If Not FileFlush(Handle) Then RaiseLastOSError;
+      Saved := True;
+    Finally
+      Stream.Free;
+    End;
+  Finally
+    FileClose(Handle);
+    If Not Saved And Not DeleteFileUTF8(Filename) Then
+      Raise EWriteError.CreateFmt(RF_IncompleteDatabaseNotRemoved, [Filename]);
+  End;
+End;
+
+Function TPWM.RotateMasterKey(Const Filename: String;
+  RequestPassword: TRequestRotationPassword): Boolean;
+Var
+  Users: TUserDataArray;
+  ct: TUserContent;
+  OldKey, NewKey, Password: String;
+  i: Integer;
+  Data: TMemoryStream;
+Begin
+  FLastError := '';
+  Result := False;
+  If Not fConnected Or (fAUserRights <> urAdminRights) Then Begin
+    FLastError := R_RotationAdminRequired;
+    Exit;
+  End;
+  If Length(fUsers) = 0 Then Begin
     FLastError := R_MasterKeyUnavailable;
-    exit;
+    Exit;
   End;
-  (*
-   * Die Idee ist, jedes Passwort zusätzlich zufällig zu "Salzen"
-   * das Salz kann ganz einfach mit gespeichert werden.
-   * => Das Bewirkt, dass bei jedem Speichern die Datenbank komplett neu und
-   *    anders erzeugt wird. Selbst wenn sich eigentlich nichts ändert.
-   *)
-  // Speichern der Eigentlichen Datenbank
-  DataStream := TMemoryStream.Create;
-  WriteMagicHeader(DataStream); // Der Magic Header dient dazu zu erkennen ob die Entschlüsselte Datenbank gültige werte enthält =ist ein Constanter String
-  SaveToStream(DataStream);
-  DataStream.Seek(0, soBeginning);
-  EncrytpStream := TDCP_rijndael.Create(Nil);
-  EncrytpStream.InitStr(inttostr(fSalt) + fMasterKey + inttostr(fSalt), TDCP_sha256);
-  EncrytpStream.CipherMode := cmCBC; // Cipher-Block Chaining (CBC)
-  EncrytpStream.EncryptStream(DataStream, fm, DataStream.Size);
-  EncrytpStream.free;
-  DataStream.Free;
-  // Alles hat geklappt -> Tatsächlich Speichern
-  fs := TFileStream.Create(Filename, fmCreate Or fmOpenWrite);
-  fm.Seek(0, soBeginning);
-  fs.CopyFrom(fm, fm.Size);
-  fm.free;
-  fs.Free;
-  fmodified := false;
-  result := true;
-  fConnected := true;
+  If FileExistsUTF8(Filename) Or DirectoryExistsUTF8(Filename) Then Begin
+    FLastError := R_FileAlreadyExists;
+    Exit;
+  End;
+  Users := Nil;
+  SetLength(Users, Length(fUsers));
+  Try
+    NewKey := GetRandomKey();
+    For i := 0 To High(fUsers) Do Begin
+      Try
+        If Not RequestPassword(fUsers[i].UserName, Password) Then Exit;
+        ct := DecryptContent(fUsers[i].EncryptedContent, Password);
+        If ct.MasterKey = '' Then Begin
+          FLastError := Format(RF_InvalidUserPassword, [fUsers[i].UserName]);
+          Exit;
+        End;
+        If i = 0 Then OldKey := ct.MasterKey;
+        If ct.MasterKey <> OldKey Then Begin
+          FLastError := R_DatabaseInvalid;
+          Exit;
+        End;
+        Users[i].UserName := fUsers[i].UserName;
+        Users[i].Content.Rights := ct.Rights;
+        ct.MasterKey := NewKey;
+        Users[i].EncryptedContent := EnCryptContent(Password, ct);
+      Finally
+        ClearAndFree(Password);
+        ClearAndFree(ct.MasterKey);
+      End;
+    End;
+    Data := TMemoryStream.Create;
+    Try
+      WriteEncryptedDatabase(Data, Users, NewKey);
+      SaveNewDatabaseFile(Filename, Data);
+    Finally
+      Data.Free;
+    End;
+    For i := 0 To High(fUsers) Do
+      fUsers[i].EncryptedContent.Free;
+    fUsers := Users;
+    Users := Nil;
+    fFileVersion := PWM_FileVersion;
+    fModified := False;
+    Result := True;
+  Finally
+    For i := 0 To High(Users) Do
+      Users[i].EncryptedContent.Free;
+    ClearAndFree(OldKey);
+    ClearAndFree(NewKey);
+  End;
 End;
 
 Function TPWM.LoadFromFile(Const Filename: String; Const User: TUser): Boolean;
@@ -1015,18 +1143,12 @@ End;
 
 Function TPWM.GetRandomKey(): String;
 Var
-  i: Integer;
+  Bytes: Array[0..511] Of Byte;
 Begin
-  Randomize;
-  result := '';
-  (*
-   * Der Master Datenbankschlüssel ist eine
-   * 4096-Bit Zahl
-   * Diese wird gespeichert als Hex Werte
-   *)
-  For i := 0 To (4096 Div 8) - 1 Do Begin
-    result := result + format('%0.2X', [random(256)]);
-  End;
+  FillCryptoRandom(Bytes, SizeOf(Bytes));
+  SetLength(Result, SizeOf(Bytes) * 2);
+  BinToHex(PChar(@Bytes[0]), PChar(Result), SizeOf(Bytes));
+  FillChar(Bytes, SizeOf(Bytes), 0);
 End;
 
 Function TPWM.EnCryptContent(PassPhrase: String; Const Content: TUserContent
@@ -1034,30 +1156,37 @@ Function TPWM.EnCryptContent(PassPhrase: String; Const Content: TUserContent
 Var
   fSalt: UInt32;
   EncrytpStream: TDCP_rijndael;
-  DataStream: TMemoryStream;
+  DataStream, Wrapper: TMemoryStream;
 Begin
-  result := TMemoryStream.Create;
+  fSalt := 0;
+  FillCryptoRandom(fSalt, SizeOf(fSalt));
   DataStream := TMemoryStream.Create;
-  // Immer zuerst der Magig Header, dann der Content
-  DataStream.WriteAnsiString(MagicHeader);
-
-  DataStream.Write(Content.Rights, sizeof(Content.Rights));
-  DataStream.WriteAnsiString(Content.MasterKey);
-
-  DataStream.Seek(0, soBeginning);
-  // Verschlüsselt den Content und gibt diesen als TMemorystream zurück
-  (*
-   * 1. 4 Byte Salt
-   * 2. Verschlüsselter Text mit PassPhrase
-   *)
-  fSalt := Random($FFFFFFFF);
-  result.Write(fSalt, SizeOf(fSalt));
-  EncrytpStream := TDCP_rijndael.Create(Nil);
-  EncrytpStream.InitStr(inttostr(fSalt) + PassPhrase + inttostr(fSalt), TDCP_sha256);
-  EncrytpStream.CipherMode := cmCBC; // Cipher-Block Chaining (CBC)
-  EncrytpStream.EncryptStream(DataStream, result, DataStream.Size);
-  EncrytpStream.Free;
-  DataStream.Free;
+  Try
+    WriteMagicHeader(DataStream);
+    DataStream.WriteBuffer(Content.Rights, SizeOf(Content.Rights));
+    DataStream.WriteAnsiString(Content.MasterKey);
+    DataStream.Position := 0;
+    Wrapper := TMemoryStream.Create;
+    Try
+      Wrapper.WriteBuffer(fSalt, SizeOf(fSalt));
+      EncrytpStream := TDCP_rijndael.Create(Nil);
+      Try
+        EncrytpStream.InitStr(IntToStr(fSalt) + PassPhrase + IntToStr(fSalt), TDCP_sha256);
+        EncrytpStream.CipherMode := cmCBC;
+        EncrytpStream.EncryptStream(DataStream, Wrapper, DataStream.Size);
+        If Wrapper.Size - SizeOf(fSalt) <> DataStream.Size Then
+          Raise EWriteError.Create(R_DatabaseWriteIncomplete);
+      Finally
+        EncrytpStream.Free;
+      End;
+      Result := Wrapper;
+      Wrapper := Nil;
+    Finally
+      Wrapper.Free;
+    End;
+  Finally
+    DataStream.Free;
+  End;
 End;
 
 Function TPWM.DecryptContent(Const Stream: Tstream; PassPhrase: String
@@ -1066,34 +1195,29 @@ Var
   fSalt: UInt32;
   DecrytpStream: TDCP_blockcipher;
   m: TMemoryStream;
-  s: String;
 Begin
-  m := TMemoryStream.create;
-  DecrytpStream := TDCP_rijndael.Create(Nil);
-  fSalt := 0;
-  Stream.Seek(0, soBeginning);
-  Stream.Read(fSalt, SizeOf(fSalt));
-  DecrytpStream.InitStr(inttostr(fSalt) + PassPhrase + inttostr(fSalt), TDCP_sha256);
-  DecrytpStream.CipherMode := cmCBC; // Cipher-Block Chaining (CBC)
-  DecrytpStream.DecryptStream(Stream, m, Stream.Size - Stream.Position);
-  DecrytpStream.Burn;
-  DecrytpStream.Free;
-  m.Seek(0, soBeginning);
-  result.MasterKey := '';
-  result.Rights := urNoRights;
+  Result.MasterKey := '';
+  Result.Rights := urNoRights;
+  Stream.Position := 0;
+  If Stream.Read(fSalt, SizeOf(fSalt)) <> SizeOf(fSalt) Then Exit;
+  m := TMemoryStream.Create;
   Try
-    s := m.ReadAnsiString;
-    If s <> MagicHeader Then Begin
-      m.free;
-      exit;
+    DecrytpStream := TDCP_rijndael.Create(Nil);
+    Try
+      DecrytpStream.InitStr(IntToStr(fSalt) + PassPhrase + IntToStr(fSalt), TDCP_sha256);
+      DecrytpStream.CipherMode := cmCBC;
+      DecrytpStream.DecryptStream(Stream, m, Stream.Size - Stream.Position);
+      DecrytpStream.Burn;
+    Finally
+      DecrytpStream.Free;
     End;
-  Except
-    m.free;
-    exit;
+    m.Position := 0;
+    If Not ReadAndValidateMagicHeader(m) Then Exit;
+    m.ReadBuffer(Result.Rights, SizeOf(Result.Rights));
+    Result.MasterKey := m.ReadAnsiString;
+  Finally
+    m.Free;
   End;
-  m.Read(result.Rights, sizeof(result.Rights));
-  result.MasterKey := m.ReadAnsiString;
-  m.free;
 End;
 
 Function TPWM.GetUserMask(): uint32;

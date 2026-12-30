@@ -83,7 +83,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  LCLType, ulanguage;
+  LCLType, ulanguage, upwmcrypto;
 
 Const
   SpecialCharacters: Set Of Char = ['(', ')', '[', ']', '!', '.', '?', '@', '#', '^', '&', '+', '-', '*', '%', '/', '\', '_', '=', '>', '<', '~', '$', '|'];
@@ -133,9 +133,9 @@ Const
 Var
   c: Char;
   chars: Array Of Char;
-  available: Set Of Char;
+  available, alphabet: Set Of Char;
   res: String;
-  charslen, i, len: integer;
+  i, len: integer;
 Begin
   available := [];
   If CheckGroup1.Checked[0] Then available := available + Letters;
@@ -145,30 +145,29 @@ Begin
     End;
   End;
   If CheckGroup1.Checked[2] Then available := available + Numbers;
+  If CheckBox1.Checked Then available := available - AmbigiusChars;
+  If CheckGroup1.Checked[3] Then Begin
+    alphabet := [];
+    For c In available Do
+      alphabet := alphabet + [UpCase(c)];
+    available := alphabet;
+    If CheckBox1.Checked Then available := available - AmbigiusChars;
+  End;
   chars := Nil;
   // Die Grundmenge in ein Array verwandeln
   For c In available Do Begin
     setlength(chars, length(chars) + 1);
     chars[high(chars)] := c;
   End;
-  res := '';
-  len := strtointdef(edit5.text, 1);
-  charslen := length(chars);
-  If length(chars) > 0 Then Begin
-    // Theoretisch ist es möglich hier eine Endlosschleife zu bauen, wenn man nur Sonderzeichen zuläst und alle Sonderzeichen Ambigius sind,
-    // aber wer das macht, dem geschieht es nicht anders ;)
-    While length(res) < len Do Begin
-      c := chars[random(charslen)];
-      If CheckBox1.Checked And (c In AmbigiusChars) Then Begin
-        c := #0;
-      End;
-      If c <> #0 Then
-        res := res + c;
-    End;
+  If Length(chars) = 0 Then Begin
+    ShowMessage(R_NoPasswordCharacters);
+    Exit;
   End;
-  If CheckGroup1.Checked[3] Then Begin
-    res := uppercase(res);
-  End;
+  len := StrToIntDef(Edit5.Text, 1);
+  If len < 0 Then len := 0;
+  SetLength(res, len);
+  For i := 1 To len Do
+    res[i] := chars[CryptoRandomIndex(Length(chars))];
   edit4.text := res;
   Edit4Change(Nil);
 End;
