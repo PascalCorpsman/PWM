@@ -707,6 +707,10 @@ Var
 Begin
   result := false;
   aHint := '';
+  // Arbeiten mehrere Leute mit der selben Datei, dann überschreibt sonst der Letzte die Änderungen aller anderen
+  If (CompareFilenames(Filename, fDatabaseFilename) = 0) And fDataBase.FileChanged(Filename) Then Begin
+    If ID_YES <> Application.MessageBox(PChar(Format(RF_FileChanged, [Filename])), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
+  End;
   // Gespeichert werden kann nur als der Benutzer der gerade angemeldet ist, egal welche Benutzer es in einer evtl. vorhandenen Datei gibt
   users := TStringList.Create;
   users.Add(fDataBase.AktualUser);

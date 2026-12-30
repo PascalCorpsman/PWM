@@ -44,6 +44,8 @@ Resourcestring
   R_NothingToSave = 'There are no changes to save.';
   R_Warning = 'Warning';
   RF_PasswordPrompt = 'Please enter password for: %s';
+  RF_FileChanged = 'The database file was changed by somebody else since you opened it:' + LineEnding + '%s' + LineEnding + LineEnding +
+    'If you save now these changes are lost, except you already took them over with "Merge other database".' + LineEnding + LineEnding + 'Do you want to save anyway ?';
   RF_SavePrompt = 'Please enter your password to save: %s';
   R_Copy = 'Copy';
   R_Open = 'Open';

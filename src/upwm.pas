@@ -113,6 +113,7 @@ Type
 
     fPrimaryKeyCount: integer; // Zur Unterscheidung aller Datensätze
     fWrongPassword: Boolean; // True, wenn das letzte Laden / Speichern am falschen Passwort gescheitert ist
+    fFileSalt: UInt32; // Das Salz der geladenen Datei, ändert sich bei jedem Speichern
 
     Procedure WriteMagicHeader(Const Stream: TStream);
     Function ReadAndValidateMagicHeader(Const Stream: TStream): Boolean;
@@ -171,6 +172,7 @@ Type
 
     Function SaveToFile(Const Filename: String; Const User: TUser): Boolean;
     Function LoadFromFile(Const Filename: String; Const User: TUser): Boolean;
+    Function FileChanged(Const Filename: String): Boolean; // True, wenn die Datei seit dem Laden / Speichern von jemand anderem gespeichert wurde
 
     (*
      * Liest den Unverschlüsselten Header der registrierten Benutzernamen in der DB aus.
@@ -281,6 +283,7 @@ Begin
   fFileVersion := 0;
   fmodified := false;
   fWrongPassword := false;
+  fFileSalt := 0;
   fPrimaryKeyCount := 0;
   fUsers := Nil;
 End;
@@ -876,6 +879,15 @@ Begin
   End;
 End;
 
+// Das Salz aus dem Header einer mit WriteEncryptedDatabase erzeugten Datei
+
+Function SaltOf(Const Data: TMemoryStream): UInt32;
+Begin
+  result := 0;
+  Data.Position := SizeOf(PWM_FileVersion);
+  Data.ReadBuffer(result, SizeOf(result));
+End;
+
 Function TPWM.SaveToFile(Const Filename: String; Const User: TUser): Boolean;
 Var
   fm: TMemoryStream;
@@ -909,6 +921,7 @@ Begin
         Users[i].EncryptedContent := NewWrapper;
         WriteEncryptedDatabase(fm, Users, ct.MasterKey);
         SaveDatabaseFile(Filename, fm);
+        fFileSalt := SaltOf(fm);
       Except
         On e: Exception Do Begin
           FLastError := Format(RF_SaveFailed, [Filename, e.Message]);
@@ -1017,6 +1030,7 @@ Begin
     Try
       WriteEncryptedDatabase(Data, Users, NewKey);
       SaveNewDatabaseFile(Filename, Data);
+      fFileSalt := SaltOf(Data);
     Finally
       Data.Free;
     End;
@@ -1157,8 +1171,25 @@ Begin
     exit;
   End;
   fauser := User.UserName;
+  fFileSalt := fSalt;
   fmodified := false;
   fConnected := true;
+End;
+
+Function TPWM.FileChanged(Const Filename: String): Boolean;
+Var
+  fs: TFileStream;
+  Header: Array[0..1] Of UInt32; // Dateiversion, Salz
+Begin
+  result := false;
+  Try
+    fs := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
+  Except
+    exit; // Es gibt nichts das überschrieben werden könnte, alles andere meldet das Speichern
+  End;
+  Header[1] := 0;
+  result := (fs.Read(Header, SizeOf(Header)) <> SizeOf(Header)) Or (Header[1] <> fFileSalt);
+  fs.free;
 End;
 
 Class Function TPWM.GetUsersFromDatabase(Const Filename: String): TStringList;

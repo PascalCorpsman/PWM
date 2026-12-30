@@ -89,6 +89,7 @@ rf_invalidpasswordlength="Error, the password length has to be between 1 and %d.
 rf_invalidnewuserpassword="Error, Invalid password for: %s"
 rf_filenotfound="File not found: %s"
 rf_error="Error, %s"
+rf_filechanged="The database file was changed by somebody else since you opened it:~0%s~0~0If you save now these changes are lost, except you already took them over with "Merge other database".~0~0Do you want to save anyway ?"
 rf_entrycount="%d entries"
 rf_enterpasswordfor="Enter password for: %s"
 rf_enternewuserpassword="Enter password for %s:"
