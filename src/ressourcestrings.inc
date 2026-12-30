@@ -20,6 +20,7 @@ Resourcestring
   R_InvalidPassword = 'Error, invalid password.';
   RF_LoginAsFailed = 'Failed to login as : %s';
   R_Done = 'Done.';
+  R_UploadWithoutSave = 'There are unsaved changes. Do you want to save them before uploading ?' + LineEnding + LineEnding + '"No" uploads the last saved state.';
   R_UploadFailed = 'Failed to upload database.';
   R_DownloadFailed = 'Error, unable to download database.';
   R_MergeWithoutSave = 'There are unsaved changes. Do you want to save them before merging ?';

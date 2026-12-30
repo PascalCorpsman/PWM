@@ -193,10 +193,10 @@ Type
     Procedure SetDatabaseFilename(Const Filename: String);
     Procedure RefreshDatabaseCaption();
     Procedure ApplyLanguage(Const Filename: String);
-    Procedure MergeDataBase(Const DatabaseFilename: String);
+    Procedure MergeDataBase(Const DatabaseFilename: String; Const DatabaseName: String = '');
   public
     Procedure InitializeLanguage(Const Filename: String; EditEnglish: Boolean);
-    Function PromptPassword(Const Database: String; UserToPreselect: String; aHint: String = ''): TUser;
+    Function PromptPassword(Const Database: String; UserToPreselect: String; aHint: String = ''; DatabaseName: String = ''): TUser;
     Procedure OpenDatabase(Filename: String);
   End;
 
@@ -400,22 +400,27 @@ Var
   pw, url, Port: String;
   m: TMemoryStream;
 Begin
-  // Merge Other Database into actual
+  // Upload Database to server
   If Not fDataBase.Connected Then Begin
     ShowMessage(R_NoValidDatabase);
     exit;
   End;
-  pw := PasswordBox('', R_ServerPassword);
-  If trim(pw) = '' Then Begin
-    ShowMessage(R_InvalidPassword);
+  If SecureDBIsSaved(R_UploadWithoutSave) = rCancel Then exit;
+  If Not FileExists(fDatabaseFilename) Then Begin
+    ShowMessage(Format(RF_FileNotFound, [fDatabaseFilename]));
+    exit;
   End;
+  pw := PasswordBox('', R_ServerPassword);
+  If trim(pw) = '' Then exit;
   url := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
   Port := IniPropStorage1.ReadString('PORT', '8444');
   If Not Login(url, Port, ClientID, fUser, pw) Then Begin
     ShowMessage(Format(RF_LoginAsFailed, [fUser]));
+    logout;
+    exit;
   End;
   m := TMemoryStream.Create;
-  m.LoadFromFile(IniPropStorage1.ReadString('LastDatabase', ''));
+  m.LoadFromFile(fDatabaseFilename);
   If SendDB(m) Then Begin
     ShowMessage(R_Done);
   End
@@ -430,7 +435,7 @@ Procedure TForm1.MenuItem19Click(Sender: TObject);
 Var
   pw, url, Port: String;
   m: TMemoryStream;
-  tmpdbname, dummy: String;
+  tmpdbname, dbname: String;
 Begin
   // Merge Other Database into actual
   If Not fDataBase.Connected Then Begin
@@ -443,27 +448,28 @@ Begin
   End;
   // Download DB From Server
   pw := PasswordBox('', R_ServerPassword);
-  If trim(pw) = '' Then Begin
-    ShowMessage(R_InvalidPassword);
-    exit;
-  End;
+  If trim(pw) = '' Then exit;
   url := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
   Port := IniPropStorage1.ReadString('PORT', '8444');
   If Not Login(url, Port, ClientID, fUser, pw) Then Begin
     ShowMessage(Format(RF_LoginAsFailed, [fUser]));
+    logout;
     exit;
   End;
-  m := RequestaDBAndDownloadIt(dummy);
+  m := RequestaDBAndDownloadIt(dbname);
   Logout;
   If Not assigned(m) Then Begin
-    ShowMessage(R_DownloadFailed);
+    If dbname <> '' Then ShowMessage(R_DownloadFailed); // Bei '' hat der Benutzer abgebrochen, oder die Meldung schon bekommen
     exit;
   End;
   tmpdbname := GetTempFileName();
-  m.SaveToFile(tmpdbname);
-  m.free;
-  MergeDataBase(tmpdbname);
-  DeleteFile(tmpdbname);
+  Try
+    m.SaveToFile(tmpdbname);
+    MergeDataBase(tmpdbname, dbname);
+  Finally
+    m.free;
+    DeleteFile(tmpdbname);
+  End;
 End;
 
 Procedure TForm1.Edit1KeyPress(Sender: TObject; Var Key: char);
@@ -730,18 +736,19 @@ Begin
 End;
 
 Function TForm1.PromptPassword(Const Database: String; UserToPreselect: String;
-  aHint: String): TUser;
+  aHint: String; DatabaseName: String): TUser;
 Var
   users: TStringList;
 Begin
   result.Password := '';
   result.UserName := '';
+  If DatabaseName = '' Then DatabaseName := ExtractFileNameOnly(Database);
   users := TPWM.GetUsersFromDatabase(Database);
   If users.Count = 0 Then Begin
     ShowMessage(Format(RF_NoDatabaseFile, [Database]));
   End
   Else Begin
-    result := form4.Execute(Format(RF_PasswordPrompt, [ExtractFileNameOnly(Database)]), aHint, users, UserToPreselect, true);
+    result := form4.Execute(Format(RF_PasswordPrompt, [DatabaseName]), aHint, users, UserToPreselect, true);
   End;
   users.free;
 End;
@@ -845,7 +852,7 @@ Begin
     Caption := R_NoDatabaseLoaded;
 End;
 
-Procedure TForm1.MergeDataBase(Const DatabaseFilename: String);
+Procedure TForm1.MergeDataBase(Const DatabaseFilename: String; Const DatabaseName: String);
 Var
   i, c: Integer;
   msg: String;
