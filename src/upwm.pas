@@ -112,6 +112,7 @@ Type
     fFileVersion: UInt32; // Die File Version der Gerade geladnenen Datei, für die Callbacks rausgeführt
 
     fPrimaryKeyCount: integer; // Zur Unterscheidung aller Datensätze
+    fWrongPassword: Boolean; // True, wenn das letzte Laden / Speichern am falschen Passwort gescheitert ist
 
     Procedure WriteMagicHeader(Const Stream: TStream);
     Function ReadAndValidateMagicHeader(Const Stream: TStream): Boolean;
@@ -125,6 +126,8 @@ Type
     // Das Ist Absicht TPWM darf kein "einfaches" zugreifen auf Streams mehr haben
     Procedure SaveToStream(Const Stream: TStream) override;
     Function LoadFromStream(Const Stream: TStream): Boolean; override;
+    Function LoadFromFileStream(Const fs: TStream; Const User: TUser): Boolean;
+    Procedure ClearUsers();
     Class Function UserDataFromStream(Const Stream: TStream): TUserData;
     Procedure UserDataToStream(Const Stream: TStream; Data: TUserData);
     Procedure WriteEncryptedDatabase(Const Stream: TStream;
@@ -138,6 +141,7 @@ Type
     Property AktualUserRights: uint8 read fAUserRights;
 
     Property LastError: String read FLastError;
+    Property WrongPassword: Boolean read fWrongPassword;
 
     Property Modified: Boolean read fmodified;
     Property Connected: Boolean read fConnected; // True, wenn die Datenbank erfolgreich geladen wurde.
@@ -170,6 +174,7 @@ Type
 
     (*
      * Liest den Unverschlüsselten Header der registrierten Benutzernamen in der DB aus.
+     * Eine leere Liste bedeutet, dass die Datei keine lesbare Datenbank ist.
      *)
     Class Function GetUsersFromDatabase(Const Filename: String): TStringList;
   End;
@@ -274,11 +279,18 @@ Begin
   DataEqual := @OnDataEqual;
   fFileVersion := 0;
   fmodified := false;
+  fWrongPassword := false;
   fPrimaryKeyCount := 0;
   fUsers := Nil;
 End;
 
 Destructor TPWM.Destroy();
+Begin
+  ClearUsers();
+  Inherited Destroy();
+End;
+
+Procedure TPWM.ClearUsers();
 Var
   i: Integer;
 Begin
@@ -286,7 +298,6 @@ Begin
     fUsers[i].EncryptedContent.free;
   End;
   setlength(fUsers, 0);
-  Inherited Destroy();
 End;
 
 Function TPWM.LocateDataSets(Element: String): TDataSetArray;
@@ -316,17 +327,13 @@ End;
 
 Procedure TPWM.Clear(AdminPW: String);
 Var
-  i: Integer;
   ct: TUserContent;
 Begin
   Inherited Clear();
   fConnected := false;
   fmodified := false;
   fPrimaryKeyCount := 0;
-  For i := 0 To high(fUsers) Do Begin
-    fusers[i].EncryptedContent.free;
-  End;
-  fUsers := Nil;
+  ClearUsers();
   fAUser := '';
   fAUserRights := urNoRights;
   If AdminPW = '' Then Exit;
@@ -872,6 +879,7 @@ Var
   ct: TUserContent;
 Begin
   FLastError := '';
+  fWrongPassword := false;
   If Not fModified Then Exit(True);
   Result := False;
   If (User.UserName = '') Or (fAUser <> User.UserName) Then Begin
@@ -881,7 +889,11 @@ Begin
   For i := 0 To High(fUsers) Do Begin
     If fUsers[i].UserName <> User.UserName Then Continue;
     ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
-    If ct.MasterKey = '' Then Break;
+    If ct.MasterKey = '' Then Begin
+      FLastError := R_InvalidPassword;
+      fWrongPassword := true;
+      Exit;
+    End;
     Users := Copy(fUsers);
     NewWrapper := Nil;
     fm := TMemoryStream.Create;
@@ -1019,9 +1031,40 @@ End;
 
 Function TPWM.LoadFromFile(Const Filename: String; Const User: TUser): Boolean;
 Var
+  fs: TFileStream;
+Begin
+  result := false;
+  FLastError := '';
+  fWrongPassword := false;
+  If Not FileExists(Filename) Then Begin
+    FLastError := Format(RF_FileNotFound, [Filename]);
+    exit;
+  End;
+  fs := Nil;
+  Try
+    Try
+      fs := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
+      result := LoadFromFileStream(fs, User);
+    Finally
+      fs.free;
+    End;
+  Except
+    // Abgeschnittene oder beschädigte Datei
+    On e: EFOpenError Do FLastError := e.Message;
+    On e: EPWMCryptoError Do FLastError := e.Message;
+    On e: Exception Do FLastError := R_DatabaseInvalid;
+  End;
+  If Not result And Not fConnected Then Begin
+    // Keine halb geladene Datenbank zurück lassen
+    Inherited Clear();
+    ClearUsers();
+  End;
+End;
+
+Function TPWM.LoadFromFileStream(Const fs: TStream; Const User: TUser): Boolean;
+Var
   DecrytpStream: TDCP_blockcipher;
   DataStream: TMemoryStream;
-  fs: TFileStream;
   fSalt: UInt32;
   c: Uint8;
   i: Integer;
@@ -1029,27 +1072,20 @@ Var
   ct: TUserContent;
 Begin
   result := false;
-  FLastError := '';
-  If Not FileExists(Filename) Then Begin
-    FLastError := Format(RF_FileNotFound, [Filename]);
-    exit;
-  End;
-  fs := TFileStream.Create(Filename, fmOpenRead);
   fFileVersion := PWM_FileVersion + 1;
   fs.read(fFileVersion, SizeOf(fFileVersion));
   If PWM_FileVersion < fFileVersion Then Begin // Die Geladene Datei ist neuer als die Programmversion => wir können das nicht laden
     FLastError := R_InvalidFileVersion;
-    result := false;
-    fs.free;
     exit;
   End;
   fSalt := 0;
-  fs.Read(fSalt, SizeOf(fSalt));
+  fs.ReadBuffer(fSalt, SizeOf(fSalt));
   fMasterKey := '';
   fConnected := false; // Scheiter das Laden ab hier ist die Alte Datenbank nicht mehr gültig -> nicht mehr Connected
+  ClearUsers();
   If fFileVersion >= 5 Then Begin
     c := 0;
-    fs.Read(c, sizeof(c));
+    fs.ReadBuffer(c, sizeof(c));
     setlength(fUsers, c);
     For i := 0 To high(fUsers) Do Begin
       fUsers[i] := UserDataFromStream(fs);
@@ -1057,8 +1093,8 @@ Begin
         ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
         fMasterKey := ct.MasterKey;
         If fMasterKey = '' Then Begin // Plausicheck
-          fs.free;
-          FLastError := R_MasterKeyUnavailable;
+          FLastError := R_InvalidPassword;
+          fWrongPassword := true;
           exit;
         End;
         fUsers[i].Content.Rights := ct.Rights;
@@ -1081,8 +1117,7 @@ Begin
     fAUserRights := urAdminRights;
   End;
   If fMasterKey = '' Then Begin
-    fs.free;
-    FLastError := R_MasterKeyUnavailable;
+    FLastError := Format(RF_UserNotFound, [User.UserName]);
     exit;
   End;
 
@@ -1099,17 +1134,18 @@ Begin
   DecrytpStream.Burn;
   // Auslesen der Dateiversion der Datenbank
   DataStream.Seek(0, soBeginning);
+  DecrytpStream.Free;
   If Not ReadAndValidateMagicHeader(DataStream) Then Begin
     FLastError := R_DecryptionFailed;
+    fWrongPassword := fFileVersion < 5; // Hier wurde direkt mit dem Benutzerpasswort verschlüsselt
     DataStream.free;
-    DecrytpStream.free;
-    fs.free;
     exit;
   End;
-  result := LoadFromStream(DataStream);
-  DecrytpStream.Free;
-  DataStream.free;
-  fs.free;
+  Try
+    result := LoadFromStream(DataStream);
+  Finally
+    DataStream.free;
+  End;
   If Not result Then Begin
     FLastError := R_DatabaseInvalid;
     exit;
@@ -1133,25 +1169,31 @@ Begin
     result.add('Admin');
     exit;
   End;
-  fs := TFileStream.Create(Filename, fmOpenRead);
-  FileVersion_ := 0;
-  fs.read(FileVersion_, SizeOf(FileVersion_));
-  fSalt := 0;
-  fs.Read(fSalt, sizeof(fSalt)); // Überlesen des Salzes
-  If FileVersion_ >= 5 Then Begin
-    (*
-     * Ab Dateiversion 5 gibt es Multiuser
-     *)
-    // Auslesen der "Userliste"
-    c := 0;
-    fs.Read(c, sizeof(c));
-    For i := 0 To c - 1 Do Begin
-      ud := UserDataFromStream(fs);
-      result.Add(ud.UserName);
+  fs := Nil;
+  Try
+    fs := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
+    FileVersion_ := 0;
+    fs.ReadBuffer(FileVersion_, SizeOf(FileVersion_));
+    fSalt := 0;
+    fs.ReadBuffer(fSalt, sizeof(fSalt)); // Überlesen des Salzes
+    If FileVersion_ >= 5 Then Begin
+      (*
+       * Ab Dateiversion 5 gibt es Multiuser
+       *)
+      // Auslesen der "Userliste"
+      c := 0;
+      fs.ReadBuffer(c, sizeof(c));
+      For i := 0 To c - 1 Do Begin
+        ud := UserDataFromStream(fs);
+        ud.EncryptedContent.free;
+        result.Add(ud.UserName);
+      End;
+    End
+    Else Begin
+      result.add('Admin');
     End;
-  End
-  Else Begin
-    result.add('Admin');
+  Except
+    result.Clear; // Das ist keine (vollständige) Datenbank, oder die Datei ist gerade nicht lesbar
   End;
   fs.free;
 End;
@@ -1208,7 +1250,7 @@ Begin
   result.Description := stream.ReadAnsiString();
   If fFileVersion >= 5 Then Begin
     result.UserRights := 0;
-    stream.Read(result.UserRights, sizeof(result.UserRights));
+    stream.ReadBuffer(result.UserRights, sizeof(result.UserRights));
   End
   Else Begin
     // Initialisieren einer Datenbank die noch kein Multiuser hatte, es gibt nur
@@ -1259,9 +1301,10 @@ Var
 Begin
   result.UserName := Stream.ReadAnsiString;
   len := 0;
-  stream.read(len, sizeof(len));
+  stream.ReadBuffer(len, sizeof(len));
+  If len > Stream.Size - Stream.Position Then Raise EReadError.Create(R_DatabaseInvalid);
   result.EncryptedContent := TMemoryStream.Create;
-  result.EncryptedContent.CopyFrom(Stream, len);
+  If len > 0 Then result.EncryptedContent.CopyFrom(Stream, len); // CopyFrom(, 0) würde den ganzen Stream kopieren
 End;
 
 Procedure TPWM.UserDataToStream(Const Stream: TStream; Data: TUserData);

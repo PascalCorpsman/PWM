@@ -746,6 +746,11 @@ Begin
   result.UserName := '';
   Retry := true;
   users := TPWM.GetUsersFromDatabase(Database);
+  If users.Count = 0 Then Begin
+    users.free;
+    ShowMessage(Format(RF_NoDatabaseFile, [Database]));
+    exit;
+  End;
   Repeat
     If users.Count = 1 Then Begin
       form4.ComboBox1.Text := users[0];

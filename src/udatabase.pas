@@ -270,10 +270,11 @@ Begin
   Clear;
   // 1. Datenbank Version lesen
   fv := 0;
-  stream.Read(fv, sizeof(fv)); // Die Datei ist abgespeichert als DB-Version "fv"
+  stream.ReadBuffer(fv, sizeof(fv)); // Die Datei ist abgespeichert als DB-Version "fv"
   // 2. Anzahl der Datensätze
   l := 0;
-  stream.Read(l, sizeof(l)); // Die Datei ist abgespeichert als DB-Version "l"
+  stream.ReadBuffer(l, sizeof(l)); // Die Datei ist abgespeichert als DB-Version "l"
+  If l > Stream.Size - Stream.Position Then exit; // Mehr Datensätze als Bytes -> Die Datei ist beschädigt
   setlength(fDataBase, l);
   // 3. Laden der Datensätze
   For i := 0 To high(fDataBase) Do Begin

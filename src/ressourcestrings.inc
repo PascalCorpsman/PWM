@@ -106,4 +106,5 @@ Resourcestring
   RF_FileNotFound = 'File not found: %s';
   R_InvalidFileVersion = 'Invalid file version, pleas upgrade PWM to newest version.';
   R_DecryptionFailed = 'Decryption failed.';
-  R_DatabaseInvalid = 'Database invalid';
+  R_DatabaseInvalid = 'The database is damaged or incomplete.';
+  RF_NoDatabaseFile = 'The file can not be read, is damaged or not a PWM database:' + LineEnding + '%s';
