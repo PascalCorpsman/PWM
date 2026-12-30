@@ -189,6 +189,11 @@ Uses Controls, math, ulanguage, upwmcrypto, LazFileUtils
 {$ENDIF}
   ;
 
+{$IFDEF Windows}
+
+Function ReplaceFileW(lpReplacedFileName, lpReplacementFileName, lpBackupFileName: PWideChar; dwReplaceFlags: UInt32; lpExclude, lpReserved: Pointer): LongBool; stdcall; external 'kernel32.dll';
+{$ENDIF}
+
 Procedure Nop;
 Begin
   // Nichts nur zum setzen von Haltepunkten
@@ -727,9 +732,139 @@ Begin
   End;
 End;
 
+Procedure SaveNewDatabaseFile(Const Filename: String; Const Data: TStream); forward;
+
+(*
+ * Ersetzt den Inhalt von Filename durch Data.
+ *
+ * Die Daten werden zuerst komplett in eine 2. Datei im selben Verzeichnis geschrieben, erst wenn das
+ * geklappt hat ersetzt diese die alte Datei. So bleibt bei voller Platte, Absturz oder Netzwerkausfall
+ * immer die alte Datenbank erhalten.
+ *)
+
+Procedure SaveDatabaseFile(Filename: String; Const Data: TMemoryStream);
+Const
+{$IFDEF Windows}
+  AccessDenied = ERROR_ACCESS_DENIED;
+{$ELSE}
+  AccessDenied = ESysEACCES;
+{$ENDIF}
+
+  Procedure Flush(Const fs: TFileStream);
+  Var
+    Error: integer;
+  Begin
+    If Not FileFlush(fs.Handle) Then Begin
+      Error := GetLastOSError;
+      // 1 = ERROR_INVALID_FUNCTION, 22 = EINVAL -> Das Dateisystem kennt kein Flush, das ist kein Schreibfehler
+      If (Error <> 1) And (Error <> 22) Then RaiseLastOSError(Error);
+    End;
+  End;
+
+  Procedure WriteDirect(Mode: Word);
+  Var
+    fs: TFileStream;
+    OldSize: Int64;
+  Begin
+    fs := TFileStream.Create(Filename, Mode);
+    Try
+      OldSize := fs.Size;
+      If Data.Size > OldSize Then Begin
+        // Alles was mehr Platz braucht zuerst, ist die Platte voll dann sind die alten Daten noch unverändert
+        Try
+          fs.Position := OldSize;
+          fs.WriteBuffer((Data.Memory + OldSize)^, Data.Size - OldSize);
+          Flush(fs);
+        Except
+          fs.Size := OldSize;
+          Raise;
+        End;
+        fs.Position := 0;
+      End;
+      fs.WriteBuffer(Data.Memory^, math.min(OldSize, Data.Size));
+      fs.Size := Data.Size;
+      Flush(fs);
+    Finally
+      fs.Free;
+    End;
+  End;
+
+  // Name, Zugriffsrechte .. gehen auf die neue Datei über, False wenn das nicht möglich ist
+  Function ReplaceOldFile(Const TmpFilename: String): Boolean;
+{$IFDEF Unix}
+  Var
+    old, new: stat;
+{$ENDIF}
+  Begin
+{$IFDEF Windows}
+    result := ReplaceFileW(PWideChar(UTF8Decode(Filename)), PWideChar(UTF8Decode(TmpFilename)), Nil, 0, Nil, Nil);
+{$ELSE}
+    result := false;
+    // Nutzen mehrere Leute die selbe Datenbank, dann dürfen Gruppe und Rechte nicht verloren gehen
+    If (fpstat(Filename, old) <> 0) Or (fpstat(TmpFilename, new) <> 0) Then exit;
+    If (old.st_uid <> new.st_uid) Then exit;
+    If (old.st_gid <> new.st_gid) And (fpchown(TmpFilename, old.st_uid, old.st_gid) <> 0) Then exit;
+    If fpchmod(TmpFilename, old.st_mode And &777) <> 0 Then exit;
+    result := RenameFileUTF8(TmpFilename, Filename);
+{$ENDIF}
+  End;
+
+Var
+  TmpFilename: String;
+Begin
+  If FileIsSymlink(Filename) Then Filename := GetPhysicalFilename(Filename, pfeOriginal);
+  If Not FileExistsUTF8(Filename) Then Begin
+    Try
+      WriteDirect(fmCreate);
+    Except
+      On e: EFCreateError Do Raise;
+      Else Begin
+        DeleteFileUTF8(Filename);
+        Raise;
+      End;
+    End;
+    exit;
+  End;
+  If Not FileIsWritable(Filename) Then Begin
+    Raise EWriteError.Create(R_FileIsReadOnly);
+  End;
+  TmpFilename := Format('%s.%.8x.tmp', [Filename, CryptoRandomIndex(MaxInt)]);
+  Try
+    SaveNewDatabaseFile(TmpFilename, Data);
+  Except
+    On e: EOSError Do Begin
+      If e.ErrorCode <> AccessDenied Then Raise;
+      // Im Verzeichnis dürfen keine Dateien angelegt werden, die Datenbank selbst ist aber beschreibbar
+      WriteDirect(fmOpenReadWrite);
+      exit;
+    End;
+  End;
+  If ReplaceOldFile(TmpFilename) Then exit;
+  // Scheitert ReplaceFileW, dann ist die alte Datei evtl. trotzdem schon weg (Fehler 1176, 1177) -> neu prüfen, sonst würde die Kopie gelöscht
+  If FileExistsUTF8(Filename) Then Begin
+    // Die Kopie wird erst gelöscht wenn auch die Datenbank komplett geschrieben ist
+    Try
+      WriteDirect(fmOpenReadWrite);
+    Except
+      On e: EFOpenError Do Begin // Die Datenbank ist noch unverändert
+        DeleteFileUTF8(TmpFilename);
+        Raise;
+      End;
+      On e: Exception Do Begin
+        Raise EWriteError.Create(e.Message + LineEnding + Format(RF_CopyStoredAs, [TmpFilename]));
+      End;
+    End;
+    DeleteFileUTF8(TmpFilename);
+  End
+  Else Begin
+    If Not RenameFileUTF8(TmpFilename, Filename) Then Begin
+      Raise EWriteError.Create(SysErrorMessage(GetLastOSError) + LineEnding + Format(RF_CopyStoredAs, [TmpFilename]));
+    End;
+  End;
+End;
+
 Function TPWM.SaveToFile(Const Filename: String; Const User: TUser): Boolean;
 Var
-  fs: TFileStream;
   fm: TMemoryStream;
   i: Integer;
   Users: TUserDataArray;
@@ -748,26 +883,25 @@ Begin
     ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
     If ct.MasterKey = '' Then Break;
     Users := Copy(fUsers);
-    NewWrapper := EnCryptContent(User.Password, ct);
+    NewWrapper := Nil;
+    fm := TMemoryStream.Create;
     Try
-      Users[i].EncryptedContent := NewWrapper;
-      fm := TMemoryStream.Create;
       Try
+        NewWrapper := EnCryptContent(User.Password, ct);
+        Users[i].EncryptedContent := NewWrapper;
         WriteEncryptedDatabase(fm, Users, ct.MasterKey);
-        fs := TFileStream.Create(Filename, fmCreate Or fmOpenWrite);
-        Try
-          fm.Position := 0;
-          fs.CopyFrom(fm, fm.Size);
-        Finally
-          fs.Free;
+        SaveDatabaseFile(Filename, fm);
+      Except
+        On e: Exception Do Begin
+          FLastError := Format(RF_SaveFailed, [Filename, e.Message]);
+          Exit;
         End;
-      Finally
-        fm.Free;
       End;
       fUsers[i].EncryptedContent.Free;
       fUsers[i].EncryptedContent := NewWrapper;
       NewWrapper := Nil;
     Finally
+      fm.Free;
       NewWrapper.Free;
       ClearAndFree(ct.MasterKey);
     End;

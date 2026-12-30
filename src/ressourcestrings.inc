@@ -99,6 +99,9 @@ Resourcestring
   R_InvalidDatabasePassword = 'Error, could not decrypt master database key, invalid password.';
   RF_PasswordChangeUserNotFound = 'Error, can not find user: %s';
   R_SaveInvalidUser = 'Error: invalid user, nothing is stored.';
+  RF_SaveFailed = 'Error, the database could not be saved, the changes are only in memory.' + LineEnding + '%s' + LineEnding + LineEnding + '%s';
+  R_FileIsReadOnly = 'The file is write protected.';
+  RF_CopyStoredAs = 'A complete copy was stored as: %s';
   R_MasterKeyUnavailable = 'Error could not decrypt master database key.';
   RF_FileNotFound = 'File not found: %s';
   R_InvalidFileVersion = 'Invalid file version, pleas upgrade PWM to newest version.';
