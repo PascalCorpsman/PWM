@@ -66,8 +66,10 @@ Resourcestring
   R_NoUserSelected = 'Error, no user selected.';
   R_NoDataSetsSelected = 'Error, no datasets to edit selected.';
   R_RemoveOwnRights = 'Removing rights for current user.' + LineEnding + LineEnding + 'Datasets will instant not accessable anymore. Proceed ?';
+  RF_DeleteUser = 'Do you really want to delete the user "%s" ?';
+  RF_DeleteUserAndData = 'Do you really want to delete the user "%s" and all datasets that nobody else has access to ?';
   RF_RemoveRightsFailed = 'The user access rights could not be removed from:' + LineEnding + '%s';
-  R_PasswordChanged = 'Successfully changed password.';
+  R_PasswordChanged = 'Successfully changed password.' + LineEnding + LineEnding + 'The new password is valid as soon as the database is saved.';
   RF_EnterNewUserPassword = 'Enter password for %s:';
   R_PasswordVerification = 'Password verification';
   RF_RepeatUserPassword = 'Please repeat password for user: %s';
@@ -97,6 +99,7 @@ Resourcestring
   RF_UserNotFound = 'Error, could not find user: %s';
   RF_UserRightsNotFound = 'Error, could not get userrights for: %s';
   R_DeleteUsersPermissionMissing = 'Error, you do not have permission to delete other users.';
+  R_DeleteOwnUser = 'Error, it is not allowed to delete the user that is actual logged in.';
   RF_DataSetWouldBeInaccessible = 'Error, after deleting the user: "%s" , the dataset: "%s" will not be accessable anymore.';
   R_PasswordChangeUnknownError = 'Unknown error, while password change.';
   R_InvalidDatabasePassword = 'Error, could not decrypt master database key, invalid password.';

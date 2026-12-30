@@ -111,11 +111,19 @@ Begin
 End;
 
 Procedure TForm5.Button3Click(Sender: TObject);
+Var
+  msg: String;
 Begin
   If ListBox1.ItemIndex = -1 Then Begin
     ShowMessage(R_NoUserSelected);
     exit;
   End;
+  If CheckBox1.Checked Then
+    msg := RF_DeleteUserAndData
+  Else
+    msg := RF_DeleteUser;
+  msg := Format(msg, [ListBox1.Items[ListBox1.ItemIndex]]);
+  If ID_YES <> Application.MessageBox(PChar(msg), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
   If fDatabase.delUser(ListBox1.Items[ListBox1.ItemIndex], CheckBox1.Checked) Then Begin
     InitData(fDatabase);
   End
@@ -166,7 +174,7 @@ Begin
     exit;
   End;
   If ListBox1.Items[ListBox1.ItemIndex] = Label3.Caption Then Begin
-    If ID_no = Application.MessageBox(PChar(R_RemoveOwnRights), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING) Then Begin
+    If ID_YES <> Application.MessageBox(PChar(R_RemoveOwnRights), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then Begin
       exit;
     End;
   End;

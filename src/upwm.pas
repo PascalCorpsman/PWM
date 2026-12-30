@@ -193,7 +193,7 @@ Procedure SenderFormWhereMouseIs(Const Form: TForm);
 
 Implementation
 
-Uses Controls, math, ulanguage, upwmcrypto, LazFileUtils
+Uses Controls, math, ulanguage, upwmcrypto, LazFileUtils, LazUTF8
 {$IFDEF Windows}
   , Windows
 {$ELSE}
@@ -321,7 +321,7 @@ Begin
   // Die Ergebnisse nach den Userrechten Filtern
   uMask := GetUserMask();
   If uMask = 0 Then Begin
-    setlength(tmp, 0);
+    setlength(result, 0);
     exit;
   End;
   c := 0;
@@ -498,7 +498,7 @@ Begin
   fMasterKey := '';
   uMask := 0;
   For i := 0 To high(fUsers) Do Begin
-    If lowercase(fUsers[i].UserName) = lowercase(NewUsername) Then Begin
+    If UTF8LowerCase(fUsers[i].UserName) = UTF8LowerCase(NewUsername) Then Begin
       FLastError := Format(RF_UserAlreadyExists, [NewUsername]);
       exit;
     End;
@@ -570,7 +570,7 @@ Begin
     exit;
   End;
   If UserName = fAuser Then Begin
-    flasterror := 'Error, it is not allowed to delete the user that is actual logged in.';
+    flasterror := R_DeleteOwnUser;
     exit;
   End;
   dMask := 0;
@@ -615,7 +615,8 @@ End;
 
 Function TPWM.getUsersFor(Const DataSet: TDataSet): TStringlist;
 Var
-  i, index: Integer;
+  i: Integer;
+  index: UInt32; // Mit Integer wird der 32. Benutzer nie gefunden
 Begin
   result := TStringList.Create;
   For i := 0 To high(fUsers) Do Begin
@@ -1309,14 +1310,14 @@ End;
 
 Function TPWM.OnElementIsIn(Element: String; Const Data: TDataSet): Boolean;
 Begin
-  element := LowerCase(Element);
+  element := UTF8LowerCase(Element); // LowerCase kennt keine Umlaute
   result :=
-    (pos(Element, lowercase(Data.Description)) <> 0) Or
-    (pos(Element, lowercase(Data.Password)) <> 0) Or
-    (pos(Element, lowercase(Data.PlattformURL)) <> 0) Or
-    (pos(Element, lowercase(Data.UserName)) <> 0) Or
-    (pos(Element, lowercase(Data.Comment)) <> 0) Or
-    (pos(Element, lowercase(Data.Email)) <> 0)
+    (pos(Element, UTF8LowerCase(Data.Description)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.Password)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.PlattformURL)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.UserName)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.Comment)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.Email)) <> 0)
     ;
 End;
 
