@@ -31,10 +31,12 @@ Type
   TForm3 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
+    Button3: TButton;
+    Button4: TButton;
     Label1: TLabel;
     Label2: TLabel;
+    Label3: TLabel;
     MenuItem1: TMenuItem;
-    MenuItem2: TMenuItem;
     MenuItem3: TMenuItem;
     PopupMenu1: TPopupMenu;
     StringGrid1: TStringGrid;
@@ -42,7 +44,6 @@ Type
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormShow(Sender: TObject);
     Procedure MenuItem1Click(Sender: TObject);
-    Procedure MenuItem2Click(Sender: TObject);
     Procedure MenuItem3Click(Sender: TObject);
     Procedure StringGrid1DblClick(Sender: TObject);
     Procedure StringGrid1HeaderSized(Sender: TObject; IsColumn: Boolean;
@@ -104,6 +105,8 @@ End;
 Procedure TForm3.FormShow(Sender: TObject);
 Begin
   SenderFormWhereMouseIs(self);
+  StringGrid1.SetFocus;
+  ActiveDefaultControl := Nil; // GTK2 hält sonst den Knopf mit dem der Dialog zuletzt beendet wurde für den Default Knopf
 End;
 
 Procedure TForm3.SetMergeAction(Row: Integer; AMergeAction: TMergeAction);
@@ -118,9 +121,9 @@ Begin
   End;
   fMergeActions[Row] := AMergeAction;
   Case AMergeAction Of
-    maOverwrite: StringGrid1.Cells[Col_Dir, Row] := '<-';
-    maAdd: StringGrid1.Cells[Col_Dir, Row] := R_Add;
-    maIgnore: StringGrid1.Cells[Col_Dir, Row] := 'X';
+    maOverwrite: StringGrid1.Cells[Col_Dir, Row] := '<- ' + R_Overwrite;
+    maAdd: StringGrid1.Cells[Col_Dir, Row] := '<- ' + R_Add;
+    maIgnore: StringGrid1.Cells[Col_Dir, Row] := 'X ' + R_Ignore;
   End;
 End;
 
@@ -131,16 +134,6 @@ Begin
   // Overwrite / Add
   For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
     SetMergeAction(i, maOverwrite);
-  End;
-End;
-
-Procedure TForm3.MenuItem2Click(Sender: TObject);
-Var
-  i: Integer;
-Begin
-  // Add
-  For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
-    SetMergeAction(i, maAdd);
   End;
 End;
 

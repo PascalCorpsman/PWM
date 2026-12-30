@@ -53,6 +53,8 @@ Resourcestring
   R_Copy = 'Copy';
   R_Open = 'Open';
   RF_EntryCount = '%d entries';
+  R_Overwrite = 'Overwrite';
+  R_Ignore = 'Ignore';
   RF_MergeRightsExtended = 'The Following datasets are alredy existed, but the user didn''t have access rights to it. The rights are now extended, but the content was not changed. Please repeat merge process.' + LineEnding + '%s';
   R_Letters = 'Letters';
   R_SpecialCharacters = 'Special characters';
