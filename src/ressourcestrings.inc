@@ -32,6 +32,8 @@ Resourcestring
   RF_ConnectedAs = 'Connected as %s to: %s';
   R_Add = 'Add';
   R_Edit = 'Edit';
+  R_DescriptionMissing = 'Please enter a description or a username.';
+  R_DiscardChanges = 'Do you want to discard your changes ?';
   R_View = 'View';
   RF_DataSetExists = 'There is already a dataset with the description "%s" and the username "%s".';
   RF_DataSetExistsNoRights = 'There is already a dataset with the description "%s" and the username "%s", but you don''t have the rights to access it.';
@@ -53,7 +55,7 @@ Resourcestring
   RF_EntryCount = '%d entries';
   RF_MergeRightsExtended = 'The Following datasets are alredy existed, but the user didn''t have access rights to it. The rights are now extended, but the content was not changed. Please repeat merge process.' + LineEnding + '%s';
   R_Letters = 'Letters';
-  R_SpecialCharacters = 'Special charactes';
+  R_SpecialCharacters = 'Special characters';
   R_Numbers = 'Numbers';
   RF_InvalidPasswordLength = 'Error, the password length has to be between 1 and %d.';
   R_NoPasswordCharacters = 'No characters match the password generator settings.';

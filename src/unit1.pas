@@ -242,6 +242,7 @@ Begin
   Language.AddIgnoredIdentifier('Form1.Caption');
   Language.AddIgnoredIdentifier('Form2.Caption');
   Language.AddIgnoredIdentifier('Form2.Label11.Caption');
+  Language.AddIgnoredIdentifier('Form2.ToggleBox1.Caption');
   Language.AddIgnoredIdentifier('Form3.StringGrid1.Column[5]');
   Language.AddIgnoredIdentifier('Form3.StringGrid1.Column[6]');
   Language.AddIgnoredIdentifier('Form4.Caption');

@@ -61,18 +61,25 @@ Type
     Label9: TLabel;
     Memo1: TMemo;
     Memo2: TMemo;
+    ToggleBox1: TToggleBox;
     Procedure Button1Click(Sender: TObject);
     Procedure Edit4Change(Sender: TObject);
+    Procedure FormClose(Sender: TObject; Var CloseAction: TCloseAction);
+    Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+    Procedure FormShow(Sender: TObject);
+    Procedure ToggleBox1Change(Sender: TObject);
   private
     fStoredData, fStoredData2: TDataSet;
+    fInitialData: TDataSet; // Inhalt der Eingabefelder beim Öffnen des Dialogs
     Procedure InitSpecialCharacters;
   public
     Procedure UpdateLanguage;
     Procedure Init(aCaption: String; Const DataSet: TDataSet; ShowDelete, ReadOnly: Boolean);
     Procedure Init_second(Const DataSet: TDataSet; ReadOnly: Boolean);
     Function GetData(): TDataSet;
+    Function Changed(): Boolean; // True, wenn der Benutzer etwas geändert hat
   End;
 
 Var
@@ -83,7 +90,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  LCLType, LazUTF8, ulanguage, upwmcrypto;
+  LCLType, LazUTF8, ulanguage, upwmcrypto, unit1;
 
 Const
   SpecialCharacters: Set Of Char = ['(', ')', '[', ']', '!', '.', '?', '@', '#', '^', '&', '+', '-', '*', '%', '/', '\', '_', '=', '>', '<', '~', '$', '|'];
@@ -99,14 +106,47 @@ Begin
     CheckGroup1.Checked[i] := true;
   End;
   CheckGroup1.Checked[3] := false; // Wir wonnen so unterschiedliche wie möglich haben -> diese Einschränkung wieder weg nehmen.
-  Constraints.MaxHeight := Height;
-  Constraints.MinHeight := Height;
+  Constraints.MinHeight := Memo1.Top + Scale96ToForm(120);
 End;
 
 Procedure TForm2.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Begin
   If key = VK_ESCAPE Then button2.Click;
+End;
+
+Procedure TForm2.FormShow(Sender: TObject);
+Begin
+  ToggleBox1.Checked := form1.IniPropStorage1.ReadBoolean('ShowPassword', true);
+  Edit1.SetFocus;
+  ActiveDefaultControl := Nil; // GTK2 hält sonst den Knopf mit dem der Dialog zuletzt beendet wurde für den Default Knopf
+End;
+
+Procedure TForm2.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
+Begin
+  form1.IniPropStorage1.WriteBoolean('ShowPassword', ToggleBox1.Checked);
+End;
+
+Procedure TForm2.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
+Begin
+  If ModalResult = mrOK Then Begin
+    If (trim(Edit1.Text) = '') And (trim(Edit2.Text) = '') And (Not Edit1.ReadOnly) Then Begin
+      ShowMessage(R_DescriptionMissing); // Der Eintrag wäre in der Liste nicht zu erkennen
+      CanClose := false;
+    End;
+  End;
+  If (ModalResult = mrCancel) And Changed() Then Begin
+    CanClose := ID_YES = Application.MessageBox(PChar(R_DiscardChanges), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2);
+  End;
+End;
+
+Procedure TForm2.ToggleBox1Change(Sender: TObject);
+Begin
+  If ToggleBox1.Checked Then
+    Edit4.PasswordChar := #0
+  Else
+    Edit4.PasswordChar := '*';
+  Edit11.PasswordChar := Edit4.PasswordChar;
 End;
 
 Procedure TForm2.InitSpecialCharacters;
@@ -236,6 +276,7 @@ Begin
   Constraints.MinWidth := Memo1.Width + Memo1.Left + 10;
   Constraints.MaxWidth := Memo1.Width + Memo1.Left + 10;
   InitSpecialCharacters();
+  fInitialData := GetData();
   SenderFormWhereMouseIs(self);
 End;
 
@@ -268,6 +309,16 @@ Begin
   result.Password := Edit4.Text;
   result.Email := Edit6.Text;
   result.Comment := Memo1.Text;
+End;
+
+Function TForm2.Changed(): Boolean;
+Var
+  d: TDataSet;
+Begin
+  d := GetData();
+  result := (d.Description <> fInitialData.Description) Or (d.UserName <> fInitialData.UserName) Or
+    (d.PlattformURL <> fInitialData.PlattformURL) Or (d.Password <> fInitialData.Password) Or
+    (d.Email <> fInitialData.Email) Or (d.Comment <> fInitialData.Comment);
 End;
 
 End.
