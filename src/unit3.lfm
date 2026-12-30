@@ -50,7 +50,6 @@ object Form3: TForm3
     OnDblClick = StringGrid1DblClick
     OnHeaderSized = StringGrid1HeaderSized
     OnResize = StringGrid1Resize
-    OnSelectCell = StringGrid1SelectCell
   end
   object Button1: TButton
     Left = 8

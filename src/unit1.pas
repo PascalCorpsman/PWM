@@ -855,10 +855,11 @@ End;
 Procedure TForm1.MergeDataBase(Const DatabaseFilename: String; Const DatabaseName: String);
 Var
   i, c: Integer;
-  msg: String;
+  msg, extended: String;
 Begin
-  If form3.Merge(DatabaseFilename, fDataBase.LocateDataSets('')) = mrOK Then Begin
+  If form3.Merge(DatabaseFilename, DatabaseName, fUser, fDataBase.LocateDataSets('')) = mrOK Then Begin
     msg := '';
+    extended := '';
     setlength(fLoadedDataSets, length(Form3.DataSetsToAdd) + length(form3.DataSetsToOverwrite));
     c := 0;
     For i := 0 To high(Form3.DataSetsToAdd) Do Begin
@@ -867,12 +868,13 @@ Begin
         c := c + 1;
       End
       Else Begin
-        msg := msg + LineEnding + Form3.DataSetsToAdd[i].Description;
+        If fDataBase.LastError = '' Then Begin
+          extended := extended + LineEnding + Form3.DataSetsToAdd[i].Description;
+        End
+        Else Begin
+          msg := msg + LineEnding + fDataBase.LastError;
+        End;
       End;
-    End;
-    // TODO: Das gibt so noch eine komische Fehlermeldung, wenn der User kein Admin ist, evtl umstellen.
-    If msg <> '' Then Begin
-      msg := Format(RF_MergeRightsExtended, [msg]);
     End;
     setlength(Form3.DataSetsToAdd, 0);
     For i := 0 To high(form3.DataSetsToOverwrite) Do Begin
@@ -885,8 +887,11 @@ Begin
       End;
     End;
     setlength(Form3.DataSetsToOverwrite, 0);
+    If extended <> '' Then Begin
+      ShowMessage(Format(RF_MergeRightsExtended, [extended]));
+    End;
     If msg <> '' Then Begin
-      ShowMessage(msg);
+      ShowMessage(trim(msg));
     End;
     If c <> length(fLoadedDataSets) Then Begin
       setlength(fLoadedDataSets, c);

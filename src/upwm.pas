@@ -155,7 +155,12 @@ Type
     Procedure Clear(AdminPW: String) reintroduce;
     Procedure FlushData(); // Will man eine DB-Laden und als etwas anderes Speichern ohne sie zu ändern, geht das nicht, damit es geht muss 1 mal Flush aufgerufen werden
 
-    Function AddDataSet(Var DataSet: TDataSet; ExpandIfExisting: Boolean): Boolean reintroduce; // Achtung, der Datensatz wird beim Add geändert (zumindest der Private Teil)
+    (*
+     * Achtung, der Datensatz wird beim Add geändert (zumindest der Private Teil)
+     * ExpandIfExisting: Gibt es den Datensatz schon, der Benutzer hatte aber keinen Zugriff darauf, dann bekommt er diesen (Inhalt bleibt)
+     *                   => result = False, LastError = ''
+     *)
+    Function AddDataSet(Var DataSet: TDataSet; ExpandIfExisting: Boolean): Boolean reintroduce;
     Function DeleteDataSet(DataSet: TDataSet): Boolean override;
     Function OverwriteDataSet(DataSet: TDataSet): Boolean override;
 
@@ -378,12 +383,11 @@ Begin
     DataSet.PrimaryKey := fPrimaryKeyCount;
   End
   Else Begin
-    If ExpandIfExisting Then Begin
+    If ExpandIfExisting And ((fDataBase[index].UserRights And uMask) = 0) Then Begin
       // Den Datensatz gibt es schon, der User hatte nur bisher keine Berechtigung darauf
       fDataBase[index].UserRights := fDataBase[index].UserRights Or uMask;
       DataSet.UserRights := fDataBase[index].UserRights;
       fmodified := true;
-      flastError := 'Dataset "' + DataSet.Description + '" already existed, but user didn''t have access rights. Rights are now extended, but content is not updated! Please repeat merge process.';
     End
     Else Begin
       If (fDataBase[index].UserRights And uMask) = uMask Then Begin

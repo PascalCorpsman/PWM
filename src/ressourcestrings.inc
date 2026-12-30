@@ -52,8 +52,6 @@ Resourcestring
   R_Open = 'Open';
   RF_EntryCount = '%d entries';
   RF_MergeRightsExtended = 'The Following datasets are alredy existed, but the user didn''t have access rights to it. The rights are now extended, but the content was not changed. Please repeat merge process.' + LineEnding + '%s';
-  RF_Error = 'Error, %s';
-  RF_LoadFailed = 'Error, could not load: %s';
   R_Letters = 'Letters';
   R_SpecialCharacters = 'Special charactes';
   R_Numbers = 'Numbers';
