@@ -190,6 +190,7 @@ Function GetEmptyDataSet(): TDataSet;
 Procedure ClearAndFree(Var Text: String);
 Procedure ClearAndFree(Var Stream: TMemoryStream);
 Function Compare(Const a, b: TDataSet): Integer;
+Procedure SortDataSets(Var DataSets: TDataSetArray); // Alphabetisch nach Beschreibung und Benutzername
 Procedure SenderFormWhereMouseIs(Const Form: TForm);
 
 Implementation
@@ -229,6 +230,47 @@ Begin
     (trim(a.Email) = trim(b.Email)) And
     (trim(a.Description) = trim(b.Description)) And
     (trim(a.Comment) = trim(b.Comment)) Then result := 2;
+End;
+
+Procedure SortDataSets(Var DataSets: TDataSetArray);
+
+  Function CompareDataSets(Const a, b: TDataSet): PtrInt;
+  Begin
+    // WideCompareText sortiert auch Umlaute richtig ein
+    result := WideCompareText(UTF8Decode(a.Description), UTF8Decode(b.Description));
+    If result = 0 Then result := WideCompareText(UTF8Decode(a.UserName), UTF8Decode(b.UserName));
+  End;
+
+  Procedure Quick(li, re: integer);
+  Var
+    l, r: Integer;
+    p, h: TDataSet;
+  Begin
+    If Li < Re Then Begin
+      // Achtung, das Pivotelement darf nur einam vor den While schleifen ausgelesen werden, danach nicht mehr !!
+      p := DataSets[Trunc((li + re) / 2)];
+      l := Li;
+      r := re;
+      While l < r Do Begin
+        While CompareDataSets(DataSets[l], p) < 0 Do
+          inc(l);
+        While CompareDataSets(DataSets[r], p) > 0 Do
+          dec(r);
+        If L <= R Then Begin
+          h := DataSets[l];
+          DataSets[l] := DataSets[r];
+          DataSets[r] := h;
+          inc(l);
+          dec(r);
+        End;
+      End;
+      quick(li, r);
+      quick(l, re);
+    End;
+  End;
+
+Begin
+  Quick(0, high(DataSets));
 End;
 
 Function PointInRect(p: Tpoint; r: Trect): boolean;

@@ -49,19 +49,19 @@ object Form4: TForm4
     OnKeyPress = Edit1KeyPress
   end
   object Button1: TButton
-    Left = 304
+    Left = 278
     Height = 25
     Top = 116
-    Width = 75
+    Width = 90
     Caption = 'OK'
     ModalResult = 1
     TabOrder = 1
   end
   object Button2: TButton
-    Left = 389
+    Left = 374
     Height = 25
     Top = 116
-    Width = 75
+    Width = 90
     Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 2

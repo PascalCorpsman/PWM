@@ -2,10 +2,10 @@ object Form7: TForm7
   Left = 345
   Height = 149
   Top = 128
-  Width = 356
+  Width = 420
   Caption = 'Form7'
   ClientHeight = 149
-  ClientWidth = 356
+  ClientWidth = 420
   KeyPreview = True
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
@@ -15,7 +15,7 @@ object Form7: TForm7
   object Label1: TLabel
     Left = 8
     Height = 16
-    Top = 16
+    Top = 15
     Width = 82
     Caption = 'Old password'
     ParentColor = False
@@ -23,58 +23,56 @@ object Form7: TForm7
   object Label2: TLabel
     Left = 8
     Height = 16
-    Top = 48
+    Top = 47
     Width = 85
-    Caption = 'new password'
+    Caption = 'New password'
     ParentColor = False
   end
   object Label3: TLabel
     Left = 8
-    Height = 32
-    Top = 72
+    Height = 16
+    Top = 79
     Width = 85
-    Caption = 'reenter'#13#10'new password'
+    Caption = 'Repeat new password'
     ParentColor = False
   end
   object Edit1: TEdit
-    Left = 96
+    Left = 164
     Height = 30
     Top = 8
-    Width = 210
+    Width = 206
     EchoMode = emPassword
     PasswordChar = '*'
     TabOrder = 0
-    Text = 'Edit1'
     OnKeyPress = Edit3KeyPress
   end
   object Edit2: TEdit
-    Left = 96
+    Left = 164
     Height = 30
     Top = 40
-    Width = 210
+    Width = 206
     EchoMode = emPassword
     PasswordChar = '*'
     TabOrder = 1
-    Text = 'Edit2'
     OnKeyPress = Edit3KeyPress
   end
   object Edit3: TEdit
-    Left = 96
+    Left = 164
     Height = 30
     Top = 72
-    Width = 210
+    Width = 206
     EchoMode = emPassword
     PasswordChar = '*'
     TabOrder = 2
-    Text = 'Edit3'
     OnKeyPress = Edit3KeyPress
   end
   object Button1: TButton
-    Left = 271
+    Left = 320
     Height = 25
     Top = 112
-    Width = 75
+    Width = 90
     Caption = 'OK'
+    Default = True
     TabOrder = 3
     OnClick = Button1Click
   end
@@ -82,13 +80,13 @@ object Form7: TForm7
     Left = 8
     Height = 25
     Top = 112
-    Width = 75
+    Width = 90
     Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 4
   end
   object Button3: TButton
-    Left = 314
+    Left = 378
     Height = 25
     Top = 73
     Width = 32
@@ -99,7 +97,7 @@ object Form7: TForm7
     OnMouseUp = Button3MouseUp
   end
   object Button4: TButton
-    Left = 314
+    Left = 378
     Height = 25
     Top = 41
     Width = 32
@@ -110,7 +108,7 @@ object Form7: TForm7
     OnMouseUp = Button4MouseUp
   end
   object Button5: TButton
-    Left = 314
+    Left = 378
     Height = 25
     Top = 7
     Width = 32
