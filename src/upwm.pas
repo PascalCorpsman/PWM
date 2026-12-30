@@ -483,6 +483,7 @@ Var
   i: Integer;
   uMask, nMask: uint32;
   ct: TUserContent;
+  NewContent: TMemoryStream;
 Begin
   result := false;
   FLastError := '';
@@ -530,12 +531,13 @@ Begin
     exit;
   End;
   // Alles gültig, nun kann der neue User erzeugt werden
+  ct.Rights := Rights;
+  ct.MasterKey := fMasterKey;
+  NewContent := EnCryptContent(NewUserPassPhrase, ct);
   nMask := 1 Shl length(fUsers);
   setlength(fUsers, high(fUsers) + 2);
   fUsers[high(fUsers)].UserName := NewUsername;
-  ct.Rights := Rights;
-  ct.MasterKey := fMasterKey;
-  fUsers[high(fUsers)].EncryptedContent := EnCryptContent(NewUserPassPhrase, ct);
+  fUsers[high(fUsers)].EncryptedContent := NewContent;
   fUsers[high(fUsers)].Content.Rights := Rights;
   // Der neu Angelegte User erbt die Zugriffsrechte des erstellenden Users
   For i := 0 To high(fDataBase) Do Begin
@@ -698,6 +700,7 @@ Function TPWM.ChangePassword(Const User: TUser; NewPassword: String): Boolean;
 Var
   ct: TUserContent;
   i: Integer;
+  NewContent: TMemoryStream;
 Begin
   result := false;
   FLastError := R_PasswordChangeUnknownError;
@@ -710,8 +713,9 @@ Begin
         exit;
       End;
       // Den neuen Content erstellen
+      NewContent := EnCryptContent(NewPassword, ct);
       fUsers[i].EncryptedContent.Free;
-      fUsers[i].EncryptedContent := EnCryptContent(NewPassword, ct);
+      fUsers[i].EncryptedContent := NewContent;
       ClearAndFree(ct.MasterKey);
       // Fertig ;)
       fmodified := true;
