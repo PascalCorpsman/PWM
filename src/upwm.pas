@@ -188,6 +188,7 @@ Type
 
 Function GetEmptyDataSet(): TDataSet;
 Procedure ClearAndFree(Var Text: String);
+Procedure ClearAndFree(Var Stream: TMemoryStream);
 Function Compare(Const a, b: TDataSet): Integer;
 Procedure SenderFormWhereMouseIs(Const Form: TForm);
 
@@ -272,6 +273,14 @@ Begin
     Text[i] := '*';
   End;
   text := '';
+End;
+
+Procedure ClearAndFree(Var Stream: TMemoryStream);
+Begin
+  // Nur für Streams mit unverschlüsseltem Inhalt nötig
+  If Stream.Size > 0 Then FillChar(Stream.Memory^, Stream.Size, 0);
+  Stream.free;
+  Stream := Nil;
 End;
 
 { TPWM }
@@ -703,6 +712,7 @@ Begin
       // Den neuen Content erstellen
       fUsers[i].EncryptedContent.Free;
       fUsers[i].EncryptedContent := EnCryptContent(NewPassword, ct);
+      ClearAndFree(ct.MasterKey);
       // Fertig ;)
       fmodified := true;
       result := true;
@@ -749,7 +759,7 @@ Begin
       Cipher.Free;
     End;
   Finally
-    DataStream.Free;
+    ClearAndFree(DataStream);
   End;
 End;
 
@@ -1157,19 +1167,21 @@ Begin
   DecrytpStream.CipherMode := cmCBC; // Cipher-Block Chaining (CBC)
   DecrytpStream.DecryptStream(fs, DataStream, fs.Size - fs.Position);
   DecrytpStream.Burn;
+  ClearAndFree(ct.MasterKey);
+  ClearAndFree(fMasterKey);
   // Auslesen der Dateiversion der Datenbank
   DataStream.Seek(0, soBeginning);
   DecrytpStream.Free;
   If Not ReadAndValidateMagicHeader(DataStream) Then Begin
     FLastError := R_DecryptionFailed;
     fWrongPassword := fFileVersion < 5; // Hier wurde direkt mit dem Benutzerpasswort verschlüsselt
-    DataStream.free;
+    ClearAndFree(DataStream);
     exit;
   End;
   Try
     result := LoadFromStream(DataStream);
   Finally
-    DataStream.free;
+    ClearAndFree(DataStream);
   End;
   If Not result Then Begin
     FLastError := R_DatabaseInvalid;
@@ -1404,7 +1416,7 @@ Begin
       Wrapper.Free;
     End;
   Finally
-    DataStream.Free;
+    ClearAndFree(DataStream);
   End;
 End;
 
@@ -1435,7 +1447,7 @@ Begin
     m.ReadBuffer(Result.Rights, SizeOf(Result.Rights));
     Result.MasterKey := m.ReadAnsiString;
   Finally
-    m.Free;
+    ClearAndFree(m);
   End;
 End;
 

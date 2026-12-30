@@ -103,6 +103,8 @@ Begin
   If form6.ShowModal = mrOK Then Begin
     InitData(fDatabase);
   End;
+  form6.Edit1.Text := '';
+  form6.Edit3.Text := '';
 End;
 
 Procedure TForm5.Button2Click(Sender: TObject);
@@ -245,6 +247,9 @@ Begin
       showmessage(fDatabase.LastError);
     End;
   End;
+  form7.Edit1.Text := '';
+  form7.Edit2.Text := '';
+  form7.Edit3.Text := '';
 End;
 
 Function TForm5.RequestRotationPassword(Const UserName: String;
