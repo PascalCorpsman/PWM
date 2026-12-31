@@ -43,6 +43,8 @@ Type
     Label5: TLabel;
     Label6: TLabel;
     Label7: TLabel;
+    LiveSearchCheckBox: TCheckBox;
+    ShowAllEntriesCheckBox: TCheckBox;
     SpinEdit1: TSpinEdit;
     SpinEdit2: TSpinEdit;
     Procedure Button10Click(Sender: TObject);

@@ -1,5 +1,6 @@
 Resourcestring
-  RF_About = 'PWM - Password Manager ver. %s' + LineEnding + LineEnding +
+  RF_About = 'PWM - Password Manager ver. %s' + LineEnding +
+    'LCL widgetset: %s' + LineEnding + LineEnding +
     'Author: Corpsman' + LineEnding +
     'Homepage: http://www.Corpsman.de' + LineEnding + LineEnding +
     'License:' + LineEnding +

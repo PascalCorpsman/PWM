@@ -1,11 +1,11 @@
 object Form8: TForm8
   Left = 324
-  Height = 344
+  Height = 396
   Top = 107
   Width = 420
   BorderStyle = bsDialog
   Caption = 'Form8'
-  ClientHeight = 344
+  ClientHeight = 396
   ClientWidth = 420
   KeyPreview = True
   Position = poScreenCenter
@@ -39,15 +39,33 @@ object Form8: TForm8
     Caption = 'Autoadjust width after search'
     TabOrder = 1
   end
+  object LiveSearchCheckBox: TCheckBox
+    Left = 16
+    Height = 20
+    Top = 72
+    Width = 280
+    AutoSize = True
+    Caption = 'Filter entries as you type'
+    TabOrder = 2
+  end
+  object ShowAllEntriesCheckBox: TCheckBox
+    Left = 16
+    Height = 20
+    Top = 98
+    Width = 280
+    AutoSize = True
+    Caption = 'Show all entries when the search is empty'
+    TabOrder = 3
+  end
   object GroupBox1: TGroupBox
     Left = 8
     Height = 96
-    Top = 76
+    Top = 128
     Width = 404
     Caption = ' Security (0 = off) '
     ClientHeight = 78
     ClientWidth = 402
-    TabOrder = 2
+    TabOrder = 4
     object Label2: TLabel
       AnchorSideTop.Control = SpinEdit1
       AnchorSideTop.Side = asrCenter
@@ -104,12 +122,12 @@ object Form8: TForm8
   object GroupBox2: TGroupBox
     Left = 8
     Height = 128
-    Top = 176
+    Top = 228
     Width = 404
     Caption = ' Database server '
     ClientHeight = 110
     ClientWidth = 402
-    TabOrder = 3
+    TabOrder = 5
     object Label6: TLabel
       AnchorSideTop.Control = Edit6
       AnchorSideTop.Side = asrCenter
@@ -164,20 +182,20 @@ object Form8: TForm8
   object Button1: TButton
     Left = 8
     Height = 25
-    Top = 311
+    Top = 363
     Width = 90
     Caption = 'Cancel'
     ModalResult = 2
-    TabOrder = 4
+    TabOrder = 6
   end
   object Button2: TButton
     Left = 322
     Height = 25
-    Top = 311
+    Top = 363
     Width = 90
     Caption = 'OK'
     Default = True
     ModalResult = 1
-    TabOrder = 5
+    TabOrder = 7
   end
 end

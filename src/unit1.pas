@@ -96,7 +96,13 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls,
-  IniPropStorage, Menus, Grids, ComCtrls, ExtCtrls, upwm, UniqueInstance;
+  IniPropStorage, Menus, Grids, ComCtrls, ExtCtrls, LCLVersion, LMessages,
+  upwm, UniqueInstance;
+
+// The user input callback changed during Lazarus 5 development (4.99).
+{$IF LCL_FULLVERSION >= 4990000}
+{$DEFINE USER_INPUT_MESSAGE}
+{$ENDIF}
 
 Const
   PWM_Version = '0.24';
@@ -211,6 +217,8 @@ Type
     fUser: String;
     fDataBase: TPWM;
     fLoadedDataSets: TDataSetArray;
+    fSearchText: String;
+    fLiveSearch: Boolean;
     fDatabaseFilename: String; // Die Datei aus der fDataBase geladen wurde, oder nach dem Sperren wieder geladen wird
 
     fClipboardText: String; // Von PWM kopierter Text, '' wenn es nichts zu löschen gibt
@@ -243,6 +251,7 @@ Type
     Procedure ShowDataSet(Const DataSet: TDataSet); // Lädt die Liste neu und wählt DataSet aus
     Procedure EditDataSet();
     Procedure DeleteDataSet(DataSet: TDataSet);
+    Procedure RefreshSearchResults();
     Procedure LoadDataSets();
     Procedure RefreshDataSetButtons();
     Procedure RefreshStatusBar();
@@ -253,7 +262,7 @@ Type
     Procedure CopyToClipboard(Const aText, aName: String);
     Procedure ClearClipboard();
 
-    Procedure UserInput(Sender: TObject; Msg: Cardinal);
+    Procedure UserInput(Sender: TObject; {$IFDEF USER_INPUT_MESSAGE}Var Msg: TLMessage{$ELSE}Msg: Cardinal{$ENDIF});
     Procedure LockDatabase();
     Function CancelPasswordPrompts(): Boolean;
     Procedure UnlockDatabase();
@@ -279,7 +288,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses LazFileUtils, LCLType, Clipbrd, lclintf, math, ulanguage
+Uses LazFileUtils, LCLType, InterfaceBase, Clipbrd, lclintf, math, ulanguage
   , unit2 // Add / Compare dataset
   , unit3 // Merge DB Dialog
   , unit4 // MultiUser Password Prompt
@@ -294,7 +303,7 @@ Uses LazFileUtils, LCLType, Clipbrd, lclintf, math, ulanguage
 
 Procedure TForm1.MenuItem10Click(Sender: TObject);
 Begin
-  ShowMessage(Format(RF_About, [PWM_Version]));
+  ShowMessage(Format(RF_About, [PWM_Version, UpperCase(GetLCLWidgetTypeName)]));
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
@@ -306,6 +315,7 @@ Begin
   fHiddenControls := TFPList.Create;
   fLockPanels := TFPList.Create;
   LoadSecuritySettings();
+  fLiveSearch := IniPropStorage1.ReadBoolean('LiveSearch', false);
   fLastInput := now;
   Application.AddOnUserInputHandler(@UserInput);
   RefreshView();
@@ -378,15 +388,16 @@ Begin
   Language.CurrentLanguage := Filename;
   Form2.UpdateLanguage;
   RefreshView();
-  If fDataBase.Connected Then Button1Click(Nil);
+  RefreshSearchResults();
 End;
 
 Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Begin
   If key = VK_ESCAPE Then Begin
-    If Edit1.Text <> '' Then Begin
+    If (Edit1.Text <> '') Or (fSearchText <> '') Then Begin
       Edit1.Text := ''; // Erst die Suche zurück setzen, beim 2. mal schließen
+      If fSearchText <> '' Then Button1Click(Nil);
     End
     Else Begin
       close;
@@ -434,7 +445,7 @@ Begin
     ShowMessage(R_RotationDone);
   End;
   If Length(fLoadedDataSets) > 0 Then
-    Button1Click(Nil);
+    RefreshSearchResults();
 End;
 
 Procedure TForm1.MenuItem16Click(Sender: TObject);
@@ -451,9 +462,13 @@ End;
 Procedure TForm1.MenuItem17Click(Sender: TObject);
 Var
   LanguageDirectory, ActiveLanguage, LanguageFile: String;
+  ShowAllEntries: Boolean;
 Begin
   // Options
   form8.CheckBox1.Checked := IniPropStorage1.ReadBoolean('AdjustWidthAfterSearch', true);
+  ShowAllEntries := IniPropStorage1.ReadBoolean('ShowAllEntriesOnEmptySearch', false);
+  Form8.ShowAllEntriesCheckBox.Checked := ShowAllEntries;
+  Form8.LiveSearchCheckBox.Checked := fLiveSearch;
   form8.SpinEdit1.Value := fClipboardTime;
   form8.SpinEdit2.Value := fLockTime;
   form8.Edit6.text := IniPropStorage1.ReadString('URL', 'https://127.0.0.1');
@@ -471,6 +486,14 @@ Begin
     LoadSecuritySettings();
     IniPropStorage1.WriteString('URL', form8.Edit6.text);
     IniPropStorage1.WriteString('PORT', form8.Edit7.text);
+    If ShowAllEntries <> Form8.ShowAllEntriesCheckBox.Checked Then
+      IniPropStorage1.WriteBoolean('ShowAllEntriesOnEmptySearch', Form8.ShowAllEntriesCheckBox.Checked);
+    fLiveSearch := Form8.LiveSearchCheckBox.Checked;
+    IniPropStorage1.WriteBoolean('LiveSearch', fLiveSearch);
+    If fLiveSearch And (Edit1.Text <> fSearchText) Then
+      Edit1Change(Edit1)
+    Else If (ShowAllEntries <> Form8.ShowAllEntriesCheckBox.Checked) And (Trim(fSearchText) = '') Then
+      RefreshSearchResults();
     LanguageFile := Form8.SelectedLanguageFile;
     If (LanguageFile <> '') And (CompareFilenames(LanguageFile, ActiveLanguage) <> 0) Then Begin
       If FileExistsUTF8(LanguageFile) Or SameText(ExtractFileName(LanguageFile), EnglishLanguageFile) Then Begin
@@ -627,13 +650,16 @@ End;
 
 Procedure TForm1.Edit1Change(Sender: TObject);
 Begin
-  Button1Click(Nil);
+  If Not fLiveSearch Or (Edit1.Text = fSearchText) Then exit;
+  Button1Click(Sender);
   If length(fLoadedDataSets) <> 0 Then StringGrid1.Row := StringGrid1.FixedRows;
 End;
 
 Procedure TForm1.Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Begin
+  If (key = VK_RETURN) And (Not fLiveSearch) Then
+    Button1Click(Sender);
   If ((key = VK_RETURN) Or (key = VK_DOWN)) And (length(fLoadedDataSets) <> 0) Then Begin
     key := 0;
     StringGrid1.SetFocus;
@@ -664,15 +690,22 @@ Begin
 End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
+Begin
+  fSearchText := Edit1.Text;
+  RefreshSearchResults();
+End;
+
+Procedure TForm1.RefreshSearchResults;
 Var
   index: Integer;
 Begin
-  // Search
   If (Not fDataBase.Connected) Or fLocked Then exit;
   index := StringGrid1.Row;
   ClearLoadedDataSets();
-  fLoadedDataSets := fDataBase.LocateDataSets(Edit1.Text);
-  SortDataSets(fLoadedDataSets);
+  If (Trim(fSearchText) <> '') Or IniPropStorage1.ReadBoolean('ShowAllEntriesOnEmptySearch', false) Then Begin
+    fLoadedDataSets := fDataBase.LocateDataSets(fSearchText);
+    SortDataSets(fLoadedDataSets);
+  End;
   LoadDataSets();
   If length(fLoadedDataSets) <> 0 Then StringGrid1.Row := max(1, min(index, length(fLoadedDataSets)));
   If fClipboardText = '' Then ShowInfo(''); // Eine alte Meldung wie "gespeichert" stimmt evtl. nicht mehr
@@ -894,7 +927,7 @@ Begin
   If DataSet.UserName <> '' Then s := s + ' (' + DataSet.UserName + ')';
   If ID_YES <> MsgBox(Format(RF_DeleteDataSet, [trim(s)]), MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
   If fDataBase.DeleteDataSet(DataSet) Then Begin
-    Button1Click(Nil);
+    RefreshSearchResults();
     ShowInfo(Format(RF_Deleted, [trim(s)]));
   End
   Else Begin
@@ -907,7 +940,7 @@ Var
   i: Integer;
 Begin
   Repeat
-    Button1Click(Nil);
+    RefreshSearchResults();
     For i := 0 To high(fLoadedDataSets) Do Begin
       If Compare(fLoadedDataSets[i], DataSet) = 2 Then Begin
         StringGrid1.Row := i + StringGrid1.FixedRows;
@@ -915,7 +948,8 @@ Begin
       End;
     End;
     // Der Datensatz passt nicht zur aktuellen Suche
-    If Edit1.Text = '' Then break;
+    If fSearchText = '' Then break;
+    fSearchText := '';
     Edit1.Text := '';
   Until false;
 End;
@@ -1036,7 +1070,8 @@ Begin
   End;
   fUser := '';
   Application.Title := 'PWM';
-  Edit1.Text := ''; // Vor der Liste, denn das füllt diese evtl. noch einmal
+  fSearchText := '';
+  Edit1.Text := '';
   ClearLoadedDataSets();
   RefreshStatusBar();
 End;
@@ -1205,7 +1240,7 @@ Begin
   If fLocked Or ((fLockTime > 0) And (abs(now - fLastInput) * MinsPerDay >= fLockTime)) Then LockDatabase();
 End;
 
-Procedure TForm1.UserInput(Sender: TObject; Msg: Cardinal);
+Procedure TForm1.UserInput(Sender: TObject; {$IFDEF USER_INPUT_MESSAGE}Var Msg: TLMessage{$ELSE}Msg: Cardinal{$ENDIF});
 Begin
   fLastInput := now;
 End;
@@ -1276,7 +1311,7 @@ Begin
     SetDatabaseFilename(fDatabaseFilename);
     RestoreDialogs();
     RefreshView();
-    Button1Click(Nil);
+    RefreshSearchResults();
   End;
 End;
 
@@ -1350,7 +1385,7 @@ Begin
   SetDatabaseFilename(Filename);
   ShowInfo('');
   RefreshView();
-  Button1Click(Nil);
+  RefreshSearchResults();
 End;
 
 Procedure TForm1.SetDatabaseFilename(Const Filename: String);

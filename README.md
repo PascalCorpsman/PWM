@@ -1,8 +1,8 @@
 # PWM
 
-This is PassWord Manager (PWM) written in Free Pascal. It uses a Rijndael (4096-Bit Key) to store its data in its database. Do not leave the programm open for long times its security is only existing when closed.
+PWM is a password manager written in Free Pascal. It encrypts the database contents using Rijndael in CBC mode with a 256-bit key derived using SHA-256. Lock the database when you are not using it.
 
-![](images/preview_main.png)
+![PWM main window showing three example entries](images/preview_main.png)
 
 Features:
 - multi user
@@ -24,13 +24,13 @@ Features:
 | Esc | clear search, close |
 
 #### Login screen
-![](images/preview_password.png)
+![Login dialog for the demo vault](images/preview_password.png)
 
 #### Add new password
-![](images/preview_add.png)
+![Add password dialog with an example entry and password generator](images/preview_add.png)
 
-#### User managament
-![](images/preview_usermanagement.png)
+#### User management
+![User management dialog with demo users, access rights, and vault key rotation](images/preview_usermanagement.png)
 
 ## License
   See the file license.md, located under:<br>
