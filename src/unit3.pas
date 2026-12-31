@@ -31,10 +31,12 @@ Type
   TForm3 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
+    Button3: TButton;
+    Button4: TButton;
     Label1: TLabel;
     Label2: TLabel;
+    Label3: TLabel;
     MenuItem1: TMenuItem;
-    MenuItem2: TMenuItem;
     MenuItem3: TMenuItem;
     PopupMenu1: TPopupMenu;
     StringGrid1: TStringGrid;
@@ -42,25 +44,20 @@ Type
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormShow(Sender: TObject);
     Procedure MenuItem1Click(Sender: TObject);
-    Procedure MenuItem2Click(Sender: TObject);
     Procedure MenuItem3Click(Sender: TObject);
     Procedure StringGrid1DblClick(Sender: TObject);
     Procedure StringGrid1HeaderSized(Sender: TObject; IsColumn: Boolean;
       Index: Integer);
     Procedure StringGrid1Resize(Sender: TObject);
-    Procedure StringGrid1SelectCell(Sender: TObject; aCol, aRow: Integer;
-      Var CanSelect: Boolean);
   private
     fNew, fAktual: TDataSetArray;
-    fRow: integer;
     fMergeActions: Array Of TMergeAction;
-    Function AddMergeRow(AMergeAction: TMergeAction): Integer;
     Procedure SetMergeAction(Row: Integer; AMergeAction: TMergeAction);
     Function LoadMergeList(): integer;
     Procedure InitResultDataSets();
   public
     DataSetsToOverwrite, DataSetsToAdd: TDataSetArray;
-    Function Merge(SourceDatabase: String; Aktual: TDataSetArray): TModalResult;
+    Function Merge(SourceDatabase, DatabaseName, UserToPreselect: String; Aktual: TDataSetArray): TModalResult;
   End;
 
 Var
@@ -88,12 +85,6 @@ Begin
   Label2.Left := StringGrid1.Left + StringGrid1.Columns[0].Width + StringGrid1.Columns[1].Width + StringGrid1.Columns[2].Width;
 End;
 
-Procedure TForm3.StringGrid1SelectCell(Sender: TObject; aCol, aRow: Integer;
-  Var CanSelect: Boolean);
-Begin
-  fRow := aRow;
-End;
-
 Procedure TForm3.StringGrid1HeaderSized(Sender: TObject; IsColumn: Boolean;
   Index: Integer);
 Begin
@@ -114,23 +105,25 @@ End;
 Procedure TForm3.FormShow(Sender: TObject);
 Begin
   SenderFormWhereMouseIs(self);
-End;
-
-Function TForm3.AddMergeRow(AMergeAction: TMergeAction): Integer;
-Begin
-  Result := StringGrid1.RowCount;
-  StringGrid1.RowCount := Result + 1;
-  SetMergeAction(Result, AMergeAction);
+  StringGrid1.SetFocus;
+  ActiveDefaultControl := Nil; // GTK2 hält sonst den Knopf mit dem der Dialog zuletzt beendet wurde für den Default Knopf
 End;
 
 Procedure TForm3.SetMergeAction(Row: Integer; AMergeAction: TMergeAction);
 Begin
   If Row < StringGrid1.FixedRows Then exit;
+  // Beschreibung und Benutzername müssen eindeutig sein, was es schon gibt kann nur überschrieben werden, alles andere nur hinzugefügt
+  If AMergeAction <> maIgnore Then Begin
+    If StringGrid1.Cells[Col_Old_index, Row] = '' Then
+      AMergeAction := maAdd
+    Else
+      AMergeAction := maOverwrite;
+  End;
   fMergeActions[Row] := AMergeAction;
   Case AMergeAction Of
-    maOverwrite: StringGrid1.Cells[Col_Dir, Row] := '<-';
-    maAdd: StringGrid1.Cells[Col_Dir, Row] := R_Add;
-    maIgnore: StringGrid1.Cells[Col_Dir, Row] := 'X';
+    maOverwrite: StringGrid1.Cells[Col_Dir, Row] := '<- ' + R_Overwrite;
+    maAdd: StringGrid1.Cells[Col_Dir, Row] := '<- ' + R_Add;
+    maIgnore: StringGrid1.Cells[Col_Dir, Row] := 'X ' + R_Ignore;
   End;
 End;
 
@@ -141,16 +134,6 @@ Begin
   // Overwrite / Add
   For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
     SetMergeAction(i, maOverwrite);
-  End;
-End;
-
-Procedure TForm3.MenuItem2Click(Sender: TObject);
-Var
-  i: Integer;
-Begin
-  // Add
-  For i := StringGrid1.Selection.Top To StringGrid1.Selection.Bottom Do Begin
-    SetMergeAction(i, maAdd);
   End;
 End;
 
@@ -165,24 +148,29 @@ Begin
 End;
 
 Procedure TForm3.StringGrid1DblClick(Sender: TObject);
+Var
+  aRow: Integer;
 Begin
-  If (StringGrid1.Cells[Col_Old_index, fRow] <> '') And (StringGrid1.Cells[Col_New_index, fRow] <> '') Then Begin
+  aRow := StringGrid1.Row;
+  If aRow < StringGrid1.FixedRows Then exit;
+  If (StringGrid1.Cells[Col_Old_index, aRow] <> '') And (StringGrid1.Cells[Col_New_index, aRow] <> '') Then Begin
     // Ein Vergleichender Dialog
-    form2.Init(R_View, fAktual[strtoint(StringGrid1.Cells[Col_Old_index, fRow])], false, true);
-    form2.Init_second(fNew[strtoint(StringGrid1.Cells[Col_New_index, fRow])], true);
+    form2.Init(R_View, fAktual[strtoint(StringGrid1.Cells[Col_Old_index, aRow])], false, true);
+    form2.Init_second(fNew[strtoint(StringGrid1.Cells[Col_New_index, aRow])], true);
     form2.Showmodal;
   End
   Else Begin
     // Nur ein Datensatz vorhanden
-    If StringGrid1.Cells[Col_Old_index, fRow] <> '' Then Begin
-      form2.Init(R_View, fAktual[strtoint(StringGrid1.Cells[Col_Old_index, fRow])], false, true);
+    If StringGrid1.Cells[Col_Old_index, aRow] <> '' Then Begin
+      form2.Init(R_View, fAktual[strtoint(StringGrid1.Cells[Col_Old_index, aRow])], false, true);
       form2.Showmodal;
     End;
-    If StringGrid1.Cells[Col_New_index, fRow] <> '' Then Begin
-      form2.Init(R_View, fNew[strtoint(StringGrid1.Cells[Col_New_index, fRow])], false, true);
+    If StringGrid1.Cells[Col_New_index, aRow] <> '' Then Begin
+      form2.Init(R_View, fNew[strtoint(StringGrid1.Cells[Col_New_index, aRow])], false, true);
       form2.Showmodal;
     End;
   End;
+  form2.ClearData();
 End;
 
 Function TForm3.LoadMergeList(): integer;
@@ -196,7 +184,6 @@ Begin
   result := 0;
   StringGrid1.RowCount := 1;
   SetLength(fMergeActions, Length(fNew) + 1);
-  fRow := -1;
   // Jeden in FNew prüfen ob es den in fAktual gibt
   For i := 0 To high(fnew) Do Begin
     found := false;
@@ -207,13 +194,15 @@ Begin
           End;
         1: Begin
             // Überschreiben anbieten
-            y := AddMergeRow(maOverwrite);
+            y := StringGrid1.RowCount;
+            StringGrid1.RowCount := y + 1;
             StringGrid1.Cells[Col_Old_Descr, y] := fAktual[j].Description;
             StringGrid1.Cells[Col_Old_User, y] := fAktual[j].UserName;
             StringGrid1.Cells[Col_Old_index, y] := inttostr(j);
             StringGrid1.Cells[Col_New_Descr, y] := fnew[i].Description;
             StringGrid1.Cells[Col_new_User, y] := fnew[i].UserName;
             StringGrid1.Cells[Col_New_index, y] := inttostr(i);
+            SetMergeAction(y, maOverwrite);
             found := true;
             inc(result);
             break;
@@ -226,13 +215,15 @@ Begin
       End;
     End;
     If Not found Then Begin // Den Datensatz gibt es nicht, also zum Übernehmen anbieten
-      y := AddMergeRow(maAdd);
+      y := StringGrid1.RowCount;
+      StringGrid1.RowCount := y + 1;
       StringGrid1.Cells[Col_Old_Descr, y] := '';
       StringGrid1.Cells[Col_Old_User, y] := '';
       StringGrid1.Cells[Col_Old_index, y] := '';
       StringGrid1.Cells[Col_New_Descr, y] := fnew[i].Description;
       StringGrid1.Cells[Col_new_User, y] := fnew[i].UserName;
       StringGrid1.Cells[Col_New_index, y] := inttostr(i);
+      SetMergeAction(y, maAdd);
       found := true;
       inc(result);
     End;
@@ -255,33 +246,27 @@ Begin
       DataSetsToAdd[high(DataSetsToAdd)] := fNew[strtoint(StringGrid1.Cells[Col_New_index, j])];
     End;
     If fMergeActions[j] = maOverwrite Then Begin
-      If StringGrid1.Cells[Col_Old_index, j] = '' Then Begin
-        // aus <- wird ein Add
-        setlength(DataSetsToAdd, length(DataSetsToAdd) + 1);
-        DataSetsToAdd[high(DataSetsToAdd)] := fNew[strtoint(StringGrid1.Cells[Col_New_index, j])];
-      End
-      Else Begin
-        // ein echtes "Überschreiben"
-        setlength(DataSetsToOverwrite, length(DataSetsToOverwrite) + 1);
-        d_ := fAktual[strtoint(StringGrid1.Cells[Col_Old_index, j])]; // Erst mal mit dem alten initialisieren
-        dn := fNew[strtoint(StringGrid1.Cells[Col_New_index, j])];
-        d_.UserName := dn.UserName;
-        d_.Description := dn.Description;
-        d_.Comment := dn.Comment;
-        d_.Email := dn.Email;
-        d_.Password := dn.Password;
-        d_.PlattformURL := dn.PlattformURL;
-        DataSetsToOverwrite[high(DataSetsToOverwrite)] := d_;
-      End;
+      setlength(DataSetsToOverwrite, length(DataSetsToOverwrite) + 1);
+      d_ := fAktual[strtoint(StringGrid1.Cells[Col_Old_index, j])]; // Erst mal mit dem alten initialisieren
+      dn := fNew[strtoint(StringGrid1.Cells[Col_New_index, j])];
+      d_.UserName := dn.UserName;
+      d_.Description := dn.Description;
+      d_.Comment := dn.Comment;
+      d_.Email := dn.Email;
+      d_.Password := dn.Password;
+      d_.PlattformURL := dn.PlattformURL;
+      DataSetsToOverwrite[high(DataSetsToOverwrite)] := d_;
     End;
   End;
 End;
 
-Function TForm3.Merge(SourceDatabase: String; Aktual: TDataSetArray): TModalResult;
+Function TForm3.Merge(SourceDatabase, DatabaseName, UserToPreselect: String;
+  Aktual: TDataSetArray): TModalResult;
 Var
   src: TPWM;
   pw: TUser;
   cnt: integer;
+  aHint: String;
 Begin
   result := mrCancel;
   DataSetsToOverwrite := Nil;
@@ -290,20 +275,22 @@ Begin
     ShowMessage(R_LoadSourceFailed);
     exit;
   End;
-  pw := Form1.PromptPassword(SourceDatabase, '');
-  If pw.Password = '' Then Begin
-    ShowMessage(R_MergeInvalidPassword);
-    exit;
-  End;
   fAktual := Aktual;
   src := TPWM.Create();
-  If Not src.LoadFromFile(SourceDatabase, pw) Then Begin
-    If src.LastError <> '' Then Begin
-      ShowMessage(Format(RF_Error, [src.LastError]));
-    End
-    Else Begin
-      ShowMessage(Format(RF_LoadFailed, [ExtractFileNameOnly(SourceDatabase)]));
+  aHint := '';
+  Repeat
+    pw := Form1.PromptPassword(SourceDatabase, UserToPreselect, aHint, DatabaseName);
+    If (pw.Password = '') Or src.LoadFromFile(SourceDatabase, pw) Then break;
+    UserToPreselect := pw.UserName;
+    aHint := src.LastError;
+    If Not src.WrongPassword Then Begin
+      ShowMessage(src.LastError);
+      break;
     End;
+  Until false;
+  ClearAndFree(pw.Password);
+  If Not src.Connected Then Begin
+    src.free;
     exit;
   End;
   fNew := src.LocateDataSets('');
@@ -318,6 +305,9 @@ Begin
       InitResultDataSets();
     End;
   End;
+  StringGrid1.RowCount := 1;
+  ClearAndFree(fNew);
+  ClearAndFree(fAktual);
 End;
 
 End.

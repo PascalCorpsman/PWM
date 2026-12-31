@@ -56,7 +56,7 @@ Function addUser(Username, Password: String; Rights: integer): Boolean;
 // - GetDBList
 // - Popups a dialog which DB to download
 // - Downloads the selected DB and returns it as stream
-// Nil -> Abort or error
+// Nil -> Abort or error, SelectedDataBase = '' -> Abort by user, or the user already got a error message
 Function RequestaDBAndDownloadIt(Out SelectedDataBase: String): TMemoryStream;
 
 Implementation
@@ -111,6 +111,7 @@ Begin
     url := url + ':' + Port;
   End;
   client := TFPHttpClient.Create(Nil);
+  client.ConnectTimeout := 5000; // Ist der Server nicht erreichbar, blockiert die Anwendung sonst je nach OS mehrere Minuten
   // 1. Anfrage der Challenge
   AuthHeader := 'Username ' + EncodeStringBase64(Username) + ' Client ' + EncodeStringBase64(aClientID);
   client.AddHeader('Authorization', AuthHeader);
@@ -167,8 +168,18 @@ Begin
   m := TMemoryStream.Create;
   m.Write(rndString[1], length(rndString));
   m.Position := 0;
-  Client.RequestBody := m;
-  Challengeres := Client.Post(url + '/requesttoken');
+  Try
+    Client.RequestBody := m;
+    Challengeres := Client.Post(url + '/requesttoken');
+  Except
+    On av: Exception Do Begin
+      Client.RequestBody := Nil;
+      m.free;
+      showmessage(av.Message);
+      exit;
+    End;
+  End;
+  Client.RequestBody := Nil;
   m.free;
   If client.ResponseStatusCode <> 200 Then exit;
   // 4 Antwort Akzeptiert
@@ -188,6 +199,7 @@ Begin
   // TODO: Eigentlich müsste das free und create nicht sein, aber ohne kann man Header nicht neu setzen :/
   client.free;
   client := TFPHttpClient.Create(Nil);
+  client.ConnectTimeout := 5000;
   AuthHeader := 'Bearer ' + EncodeStringBase64(Challengeres) + ' Username ' + EncodeStringBase64(Username) + ' Client ' + EncodeStringBase64(aClientID);
   client.AddHeader('Authorization', AuthHeader);
   BaseURL := url;
@@ -438,9 +450,8 @@ Begin
     f.free;
     exit;
   End;
-  result := DownloadDB(f.RadioGroup1.Items[f.RadioGroup1.ItemIndex]);
-  If assigned(result) Then
-    SelectedDataBase := f.RadioGroup1.Items[f.RadioGroup1.ItemIndex];
+  SelectedDataBase := f.RadioGroup1.Items[f.RadioGroup1.ItemIndex];
+  result := DownloadDB(SelectedDataBase);
   f.free;
 End;
 
@@ -461,6 +472,7 @@ Begin
   button1.ModalResult := mrOK;
   button1.Anchors := [akRight, akBottom];
   button1.Caption := 'OK';
+  button1.Default := true;
 
   button2 := TButton.Create(self);
   button2.name := 'Button2';
@@ -470,6 +482,7 @@ Begin
   button2.ModalResult := mrCancel;
   button2.Anchors := [akLeft, akBottom];
   button2.Caption := 'Cancel';
+  button2.Cancel := true;
 
   RadioGroup1 := TRadioGroup.Create(self);
   RadioGroup1.name := 'RadioGroup1';
@@ -478,18 +491,22 @@ Begin
   RadioGroup1.Left := 8;
   RadioGroup1.Width := 304;
   RadioGroup1.Height := 105;
+  RadioGroup1.Anchors := [akTop, akLeft, akRight, akBottom];
   RadioGroup1.Caption := '';
 End;
 
 Procedure TDBListQuestionForm.InitWith(Const list: TStringList);
 Var
-  i: Integer;
+  i, h: Integer;
 Begin
   RadioGroup1.Items.Clear;
   For i := 0 To list.Count - 1 Do Begin
     RadioGroup1.Items.Add(list[i]);
   End;
   If RadioGroup1.Items.Count <> 0 Then RadioGroup1.ItemIndex := 0;
+  // Es müssen immer alle Datenbanken lesbar sein
+  h := Height - RadioGroup1.Height + (list.Count + 1) * Scale96ToForm(24);
+  If h > Height Then Height := h;
 End;
 
 End.

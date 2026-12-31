@@ -14,7 +14,7 @@ object Form3: TForm3
   OnShow = FormShow
   object StringGrid1: TStringGrid
     Left = 8
-    Height = 520
+    Height = 492
     Top = 32
     Width = 880
     Anchors = [akTop, akLeft, akRight, akBottom]
@@ -50,27 +50,56 @@ object Form3: TForm3
     OnDblClick = StringGrid1DblClick
     OnHeaderSized = StringGrid1HeaderSized
     OnResize = StringGrid1Resize
-    OnSelectCell = StringGrid1SelectCell
   end
   object Button1: TButton
     Left = 8
     Height = 25
     Top = 560
-    Width = 75
+    Width = 90
     Anchors = [akLeft, akBottom]
+    Cancel = True
     Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 1
   end
   object Button2: TButton
-    Left = 813
+    Left = 738
     Height = 25
     Top = 560
-    Width = 75
+    Width = 150
     Anchors = [akRight, akBottom]
-    Caption = 'Do it'
+    Caption = 'Merge'
+    Default = True
     ModalResult = 1
+    TabOrder = 4
+  end
+  object Button3: TButton
+    Left = 264
+    Height = 25
+    Top = 560
+    Width = 180
+    Anchors = [akLeft, akBottom]
+    Caption = 'Take over selected'
+    OnClick = MenuItem1Click
     TabOrder = 2
+  end
+  object Button4: TButton
+    Left = 452
+    Height = 25
+    Top = 560
+    Width = 180
+    Anchors = [akLeft, akBottom]
+    Caption = 'Ignore selected'
+    OnClick = MenuItem3Click
+    TabOrder = 3
+  end
+  object Label3: TLabel
+    Left = 8
+    Height = 16
+    Top = 532
+    Width = 370
+    Anchors = [akLeft, akBottom]
+    Caption = 'Double click: show / compare the datasets, right click: change the action'
   end
   object Label1: TLabel
     Left = 8
@@ -92,15 +121,11 @@ object Form3: TForm3
     Left = 56
     Top = 72
     object MenuItem1: TMenuItem
-      Caption = '<- (Overwrite)'
+      Caption = 'Take over'
       OnClick = MenuItem1Click
     end
-    object MenuItem2: TMenuItem
-      Caption = 'Add'
-      OnClick = MenuItem2Click
-    end
     object MenuItem3: TMenuItem
-      Caption = 'X (Ignore)'
+      Caption = 'Ignore'
       OnClick = MenuItem3Click
     end
   end

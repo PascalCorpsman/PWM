@@ -9,7 +9,19 @@ Features:
 - easy to use
 - password generation
 - link storage
+- search while typing
+- the clipboard is cleared after some seconds, the database is locked after some minutes without input (see preferences)
 - Windows / Linux supported
+
+| Shortcut | |
+| --- | --- |
+| Ctrl + F | search, Return jumps into the list |
+| Ctrl + C / Ctrl + B | copy password / username of the selected dataset (in the list) |
+| Ctrl + U | open URL (in the list) |
+| Ins / Ctrl + E or Return / Del | add / edit / delete dataset |
+| Ctrl + S | save |
+| Ctrl + L | lock database |
+| Esc | clear search, close |
 
 #### Login screen
 ![](images/preview_password.png)

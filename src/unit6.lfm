@@ -63,21 +63,22 @@ object Form6: TForm6
     Text = 'Edit3'
   end
   object Button1: TButton
-    Left = 24
+    Left = 8
     Height = 25
     Top = 232
-    Width = 75
+    Width = 90
     Caption = 'Cancel'
     ModalResult = 2
-    TabOrder = 3
+    TabOrder = 5
   end
   object Button2: TButton
-    Left = 269
+    Left = 254
     Height = 25
     Top = 232
-    Width = 75
+    Width = 90
     Caption = 'OK'
-    TabOrder = 4
+    Default = True
+    TabOrder = 6
     OnClick = Button2Click
   end
   object RadioButton1: TRadioButton
@@ -87,15 +88,15 @@ object Form6: TForm6
     Width = 102
     Caption = 'Normal user'
     Checked = True
-    TabOrder = 5
+    TabOrder = 3
     TabStop = True
   end
   object RadioButton2: TRadioButton
-    Left = 235
+    Left = 184
     Height = 21
     Top = 200
     Width = 97
     Caption = 'Admin user'
-    TabOrder = 6
+    TabOrder = 4
   end
 end

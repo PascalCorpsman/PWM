@@ -9,8 +9,11 @@ object Form2: TForm2
   KeyPreview = True
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
+  OnClose = FormClose
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnKeyDown = FormKeyDown
+  OnShow = FormShow
   object Label1: TLabel
     Left = 8
     Height = 16
@@ -47,9 +50,9 @@ object Form2: TForm2
     object Label5: TLabel
       Left = 8
       Height = 16
-      Top = 9
+      Top = 7
       Width = 40
-      Caption = 'Length'
+      Caption = 'Length:'
       ParentColor = False
     end
     object Edit5: TEdit
@@ -81,11 +84,11 @@ object Form2: TForm2
       Columns = 3
       Items.Strings = (
         'Letters'
-        'Special charactes'
+        'Special characters'
         'Numbers'
         'only uppercase'
       )
-      TabOrder = 1
+      TabOrder = 2
       Data = {
         0400000002020202
       }
@@ -99,19 +102,19 @@ object Form2: TForm2
       end
     end
     object Button1: TButton
-      Left = 224
+      Left = 264
       Height = 25
-      Top = 120
-      Width = 201
-      Anchors = [akTop, akLeft, akRight]
+      Top = 2
+      Width = 169
+      Anchors = [akTop, akRight]
       Caption = 'Generate'
-      TabOrder = 2
+      TabOrder = 1
       OnClick = Button1Click
     end
     object CheckBox1: TCheckBox
       Left = 8
       Height = 21
-      Top = 127
+      Top = 124
       Width = 211
       Caption = 'Exclude ambiguous characters'
       Checked = True
@@ -147,7 +150,7 @@ object Form2: TForm2
     Left = 176
     Height = 30
     Top = 136
-    Width = 240
+    Width = 236
     TabOrder = 4
     Text = 'Edit4'
     OnChange = Edit4Change
@@ -164,17 +167,20 @@ object Form2: TForm2
     Left = 8
     Height = 25
     Top = 584
-    Width = 75
+    Width = 90
+    Anchors = [akLeft, akBottom]
     Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 7
   end
   object Button3: TButton
-    Left = 374
+    Left = 359
     Height = 25
     Top = 584
-    Width = 75
+    Width = 90
+    Anchors = [akLeft, akBottom]
     Caption = 'OK'
+    Default = True
     ModalResult = 1
     TabOrder = 9
   end
@@ -183,7 +189,7 @@ object Form2: TForm2
     Height = 16
     Top = 113
     Width = 151
-    Caption = 'Registered E-mail address'
+    Caption = 'E-mail address:'
     ParentColor = False
   end
   object Edit6: TEdit
@@ -195,10 +201,11 @@ object Form2: TForm2
     Text = 'Edit6'
   end
   object Button4: TButton
-    Left = 176
+    Left = 186
     Height = 25
     Top = 584
-    Width = 75
+    Width = 90
+    Anchors = [akLeft, akBottom]
     Caption = 'Delete'
     ModalResult = 7
     TabOrder = 8
@@ -208,7 +215,7 @@ object Form2: TForm2
     Height = 16
     Top = 360
     Width = 57
-    Caption = 'Comment'
+    Caption = 'Comment:'
     ParentColor = False
   end
   object Memo1: TMemo
@@ -216,6 +223,7 @@ object Form2: TForm2
     Height = 216
     Top = 360
     Width = 353
+    Anchors = [akTop, akLeft, akBottom]
     Lines.Strings = (
       'Memo1'
     )
@@ -314,19 +322,34 @@ object Form2: TForm2
     Height = 216
     Top = 360
     Width = 353
+    Anchors = [akTop, akLeft, akBottom]
     Lines.Strings = (
       'Memo2'
     )
     TabOrder = 15
   end
   object Label11: TLabel
-    Left = 424
+    Left = 120
     Height = 23
-    Top = 136
-    Width = 25
+    Top = 139
+    Width = 48
     Alignment = taRightJustify
     AutoSize = False
     Caption = 'Label11'
     Layout = tlCenter
+  end
+  object ToggleBox1: TToggleBox
+    Left = 417
+    Height = 30
+    Hint = 'Show password'
+    Top = 136
+    Width = 32
+    Caption = '👁'
+    Checked = True
+    OnChange = ToggleBox1Change
+    ParentShowHint = False
+    ShowHint = True
+    State = cbChecked
+    TabOrder = 16
   end
 end

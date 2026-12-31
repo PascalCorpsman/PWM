@@ -112,6 +112,8 @@ Type
     fFileVersion: UInt32; // Die File Version der Gerade geladnenen Datei, für die Callbacks rausgeführt
 
     fPrimaryKeyCount: integer; // Zur Unterscheidung aller Datensätze
+    fWrongPassword: Boolean; // True, wenn das letzte Laden / Speichern am falschen Passwort gescheitert ist
+    fFileSalt: UInt32; // Das Salz der geladenen Datei, ändert sich bei jedem Speichern
 
     Procedure WriteMagicHeader(Const Stream: TStream);
     Function ReadAndValidateMagicHeader(Const Stream: TStream): Boolean;
@@ -125,6 +127,8 @@ Type
     // Das Ist Absicht TPWM darf kein "einfaches" zugreifen auf Streams mehr haben
     Procedure SaveToStream(Const Stream: TStream) override;
     Function LoadFromStream(Const Stream: TStream): Boolean; override;
+    Function LoadFromFileStream(Const fs: TStream; Const User: TUser): Boolean;
+    Procedure ClearUsers();
     Class Function UserDataFromStream(Const Stream: TStream): TUserData;
     Procedure UserDataToStream(Const Stream: TStream; Data: TUserData);
     Procedure WriteEncryptedDatabase(Const Stream: TStream;
@@ -138,6 +142,7 @@ Type
     Property AktualUserRights: uint8 read fAUserRights;
 
     Property LastError: String read FLastError;
+    Property WrongPassword: Boolean read fWrongPassword;
 
     Property Modified: Boolean read fmodified;
     Property Connected: Boolean read fConnected; // True, wenn die Datenbank erfolgreich geladen wurde.
@@ -150,7 +155,12 @@ Type
     Procedure Clear(AdminPW: String) reintroduce;
     Procedure FlushData(); // Will man eine DB-Laden und als etwas anderes Speichern ohne sie zu ändern, geht das nicht, damit es geht muss 1 mal Flush aufgerufen werden
 
-    Function AddDataSet(Var DataSet: TDataSet; ExpandIfExisting: Boolean): Boolean reintroduce; // Achtung, der Datensatz wird beim Add geändert (zumindest der Private Teil)
+    (*
+     * Achtung, der Datensatz wird beim Add geändert (zumindest der Private Teil)
+     * ExpandIfExisting: Gibt es den Datensatz schon, der Benutzer hatte aber keinen Zugriff darauf, dann bekommt er diesen (Inhalt bleibt)
+     *                   => result = False, LastError = ''
+     *)
+    Function AddDataSet(Var DataSet: TDataSet; ExpandIfExisting: Boolean): Boolean reintroduce;
     Function DeleteDataSet(DataSet: TDataSet): Boolean override;
     Function OverwriteDataSet(DataSet: TDataSet): Boolean override;
 
@@ -162,32 +172,43 @@ Type
     Function RemoveUser(Const DataSet: TDataSet; User: String): Boolean;
     Procedure AddUser(Const DataSet: TDataSet; User: String);
     Function ChangePassword(Const User: TUser; NewPassword: String): Boolean;
+    Function CheckPassword(Const User: TUser): Boolean; // True, wenn sich der Benutzer mit diesem Passwort anmelden kann
     Function RotateMasterKey(Const Filename: String;
       RequestPassword: TRequestRotationPassword): Boolean;
 
     Function SaveToFile(Const Filename: String; Const User: TUser): Boolean;
     Function LoadFromFile(Const Filename: String; Const User: TUser): Boolean;
+    Function FileChanged(Const Filename: String): Boolean; // True, wenn die Datei seit dem Laden / Speichern von jemand anderem gespeichert wurde
 
     (*
      * Liest den Unverschlüsselten Header der registrierten Benutzernamen in der DB aus.
+     * Eine leere Liste bedeutet, dass die Datei keine lesbare Datenbank ist.
      *)
     Class Function GetUsersFromDatabase(Const Filename: String): TStringList;
   End;
 
 Function GetEmptyDataSet(): TDataSet;
 Procedure ClearAndFree(Var Text: String);
+Procedure ClearAndFree(Var Stream: TMemoryStream);
+Procedure ClearAndFree(Var DataSets: TDataSetArray);
 Function Compare(Const a, b: TDataSet): Integer;
+Procedure SortDataSets(Var DataSets: TDataSetArray); // Alphabetisch nach Beschreibung und Benutzername
 Procedure SenderFormWhereMouseIs(Const Form: TForm);
 
 Implementation
 
-Uses Controls, math, ulanguage, upwmcrypto, LazFileUtils
+Uses Controls, math, ulanguage, upwmcrypto, LazFileUtils, LazUTF8
 {$IFDEF Windows}
   , Windows
 {$ELSE}
   , BaseUnix
 {$ENDIF}
   ;
+
+{$IFDEF Windows}
+
+Function ReplaceFileW(lpReplacedFileName, lpReplacementFileName, lpBackupFileName: PWideChar; dwReplaceFlags: UInt32; lpExclude, lpReserved: Pointer): LongBool; stdcall; external 'kernel32.dll';
+{$ENDIF}
 
 Procedure Nop;
 Begin
@@ -211,6 +232,47 @@ Begin
     (trim(a.Email) = trim(b.Email)) And
     (trim(a.Description) = trim(b.Description)) And
     (trim(a.Comment) = trim(b.Comment)) Then result := 2;
+End;
+
+Procedure SortDataSets(Var DataSets: TDataSetArray);
+
+  Function CompareDataSets(Const a, b: TDataSet): PtrInt;
+  Begin
+    // WideCompareText sortiert auch Umlaute richtig ein
+    result := WideCompareText(UTF8Decode(a.Description), UTF8Decode(b.Description));
+    If result = 0 Then result := WideCompareText(UTF8Decode(a.UserName), UTF8Decode(b.UserName));
+  End;
+
+  Procedure Quick(li, re: integer);
+  Var
+    l, r: Integer;
+    p, h: TDataSet;
+  Begin
+    If Li < Re Then Begin
+      // Achtung, das Pivotelement darf nur einam vor den While schleifen ausgelesen werden, danach nicht mehr !!
+      p := DataSets[Trunc((li + re) / 2)];
+      l := Li;
+      r := re;
+      While l < r Do Begin
+        While CompareDataSets(DataSets[l], p) < 0 Do
+          inc(l);
+        While CompareDataSets(DataSets[r], p) > 0 Do
+          dec(r);
+        If L <= R Then Begin
+          h := DataSets[l];
+          DataSets[l] := DataSets[r];
+          DataSets[r] := h;
+          inc(l);
+          dec(r);
+        End;
+      End;
+      quick(li, r);
+      quick(l, re);
+    End;
+  End;
+
+Begin
+  Quick(0, high(DataSets));
 End;
 
 Function PointInRect(p: Tpoint; r: Trect): boolean;
@@ -237,13 +299,14 @@ End;
 
 Function GetEmptyDataSet(): TDataSet;
 Begin
-  result.PrimaryKey := 0;
+  result.PrimaryKey := -1; // Ungültig, bis der Datensatz in die Datenbank aufgenommen ist
   result.UserName := '';
   result.Password := '';
   result.PlattformURL := '';
   result.Email := '';
   result.Description := '';
   result.Comment := '';
+  result.UserRights := 0;
 End;
 
 Procedure ClearAndFree(Var Text: String);
@@ -254,6 +317,24 @@ Begin
     Text[i] := '*';
   End;
   text := '';
+End;
+
+Procedure ClearAndFree(Var Stream: TMemoryStream);
+Begin
+  // Nur für Streams mit unverschlüsseltem Inhalt nötig
+  If Stream.Size > 0 Then FillChar(Stream.Memory^, Stream.Size, 0);
+  Stream.free;
+  Stream := Nil;
+End;
+
+Procedure ClearAndFree(Var DataSets: TDataSetArray);
+Var
+  i: Integer;
+Begin
+  For i := 0 To high(DataSets) Do Begin
+    ClearAndFree(DataSets[i].Password);
+  End;
+  setlength(DataSets, 0);
 End;
 
 { TPWM }
@@ -269,11 +350,19 @@ Begin
   DataEqual := @OnDataEqual;
   fFileVersion := 0;
   fmodified := false;
+  fWrongPassword := false;
+  fFileSalt := 0;
   fPrimaryKeyCount := 0;
   fUsers := Nil;
 End;
 
 Destructor TPWM.Destroy();
+Begin
+  ClearUsers();
+  Inherited Destroy();
+End;
+
+Procedure TPWM.ClearUsers();
 Var
   i: Integer;
 Begin
@@ -281,7 +370,6 @@ Begin
     fUsers[i].EncryptedContent.free;
   End;
   setlength(fUsers, 0);
-  Inherited Destroy();
 End;
 
 Function TPWM.LocateDataSets(Element: String): TDataSetArray;
@@ -296,7 +384,7 @@ Begin
   // Die Ergebnisse nach den Userrechten Filtern
   uMask := GetUserMask();
   If uMask = 0 Then Begin
-    setlength(tmp, 0);
+    setlength(result, 0);
     exit;
   End;
   c := 0;
@@ -311,17 +399,13 @@ End;
 
 Procedure TPWM.Clear(AdminPW: String);
 Var
-  i: Integer;
   ct: TUserContent;
 Begin
   Inherited Clear();
   fConnected := false;
   fmodified := false;
   fPrimaryKeyCount := 0;
-  For i := 0 To high(fUsers) Do Begin
-    fusers[i].EncryptedContent.free;
-  End;
-  fUsers := Nil;
+  ClearUsers();
   fAUser := '';
   fAUserRights := urNoRights;
   If AdminPW = '' Then Exit;
@@ -362,15 +446,19 @@ Begin
     DataSet.PrimaryKey := fPrimaryKeyCount;
   End
   Else Begin
-    If ExpandIfExisting Then Begin
+    If ExpandIfExisting And ((fDataBase[index].UserRights And uMask) = 0) Then Begin
       // Den Datensatz gibt es schon, der User hatte nur bisher keine Berechtigung darauf
       fDataBase[index].UserRights := fDataBase[index].UserRights Or uMask;
       DataSet.UserRights := fDataBase[index].UserRights;
       fmodified := true;
-      flastError := 'Dataset "' + DataSet.Description + '" already existed, but user didn''t have access rights. Rights are now extended, but content is not updated! Please repeat merge process.';
     End
     Else Begin
-      flastError := 'A Dataset with this information already exists, but you don''t have the rights to access to it.';
+      If (fDataBase[index].UserRights And uMask) = uMask Then Begin
+        flastError := Format(RF_DataSetExists, [DataSet.Description, DataSet.UserName]);
+      End
+      Else Begin
+        flastError := Format(RF_DataSetExistsNoRights, [DataSet.Description, DataSet.UserName]);
+      End;
     End;
     exit;
   End;
@@ -449,6 +537,7 @@ Var
   i: Integer;
   uMask, nMask: uint32;
   ct: TUserContent;
+  NewContent: TMemoryStream;
 Begin
   result := false;
   FLastError := '';
@@ -473,7 +562,7 @@ Begin
   fMasterKey := '';
   uMask := 0;
   For i := 0 To high(fUsers) Do Begin
-    If lowercase(fUsers[i].UserName) = lowercase(NewUsername) Then Begin
+    If UTF8LowerCase(fUsers[i].UserName) = UTF8LowerCase(NewUsername) Then Begin
       FLastError := Format(RF_UserAlreadyExists, [NewUsername]);
       exit;
     End;
@@ -496,12 +585,13 @@ Begin
     exit;
   End;
   // Alles gültig, nun kann der neue User erzeugt werden
+  ct.Rights := Rights;
+  ct.MasterKey := fMasterKey;
+  NewContent := EnCryptContent(NewUserPassPhrase, ct);
   nMask := 1 Shl length(fUsers);
   setlength(fUsers, high(fUsers) + 2);
   fUsers[high(fUsers)].UserName := NewUsername;
-  ct.Rights := Rights;
-  ct.MasterKey := fMasterKey;
-  fUsers[high(fUsers)].EncryptedContent := EnCryptContent(NewUserPassPhrase, ct);
+  fUsers[high(fUsers)].EncryptedContent := NewContent;
   fUsers[high(fUsers)].Content.Rights := Rights;
   // Der neu Angelegte User erbt die Zugriffsrechte des erstellenden Users
   For i := 0 To high(fDataBase) Do Begin
@@ -545,7 +635,7 @@ Begin
     exit;
   End;
   If UserName = fAuser Then Begin
-    flasterror := 'Error, it is not allowed to delete the user that is actual logged in.';
+    flasterror := R_DeleteOwnUser;
     exit;
   End;
   dMask := 0;
@@ -590,7 +680,8 @@ End;
 
 Function TPWM.getUsersFor(Const DataSet: TDataSet): TStringlist;
 Var
-  i, index: Integer;
+  i: Integer;
+  index: UInt32; // Mit Integer wird der 32. Benutzer nie gefunden
 Begin
   result := TStringList.Create;
   For i := 0 To high(fUsers) Do Begin
@@ -663,6 +754,7 @@ Function TPWM.ChangePassword(Const User: TUser; NewPassword: String): Boolean;
 Var
   ct: TUserContent;
   i: Integer;
+  NewContent: TMemoryStream;
 Begin
   result := false;
   FLastError := R_PasswordChangeUnknownError;
@@ -675,8 +767,10 @@ Begin
         exit;
       End;
       // Den neuen Content erstellen
+      NewContent := EnCryptContent(NewPassword, ct);
       fUsers[i].EncryptedContent.Free;
-      fUsers[i].EncryptedContent := EnCryptContent(NewPassword, ct);
+      fUsers[i].EncryptedContent := NewContent;
+      ClearAndFree(ct.MasterKey);
       // Fertig ;)
       fmodified := true;
       result := true;
@@ -685,6 +779,18 @@ Begin
     End;
   End;
   FLastError := Format(RF_PasswordChangeUserNotFound, [user.UserName]);
+End;
+
+Function TPWM.CheckPassword(Const User: TUser): Boolean;
+Var
+  i: Integer;
+Begin
+  result := false;
+  For i := 0 To high(fUsers) Do Begin
+    If fUsers[i].UserName = User.UserName Then Begin
+      result := DecryptContent(fUsers[i].EncryptedContent, User.Password).MasterKey <> '';
+    End;
+  End;
 End;
 
 Procedure TPWM.WriteEncryptedDatabase(Const Stream: TStream;
@@ -723,13 +829,152 @@ Begin
       Cipher.Free;
     End;
   Finally
-    DataStream.Free;
+    ClearAndFree(DataStream);
   End;
+End;
+
+Procedure SaveNewDatabaseFile(Const Filename: String; Const Data: TStream); forward;
+
+(*
+ * Ersetzt den Inhalt von Filename durch Data.
+ *
+ * Die Daten werden zuerst komplett in eine 2. Datei im selben Verzeichnis geschrieben, erst wenn das
+ * geklappt hat ersetzt diese die alte Datei. So bleibt bei voller Platte, Absturz oder Netzwerkausfall
+ * immer die alte Datenbank erhalten.
+ *)
+
+Procedure SaveDatabaseFile(Filename: String; Const Data: TMemoryStream);
+Const
+{$IFDEF Windows}
+  AccessDenied = ERROR_ACCESS_DENIED;
+{$ELSE}
+  AccessDenied = ESysEACCES;
+{$ENDIF}
+
+  Procedure Flush(Const fs: TFileStream);
+  Var
+    Error: integer;
+  Begin
+    If Not FileFlush(fs.Handle) Then Begin
+      Error := GetLastOSError;
+      // 1 = ERROR_INVALID_FUNCTION, 22 = EINVAL -> Das Dateisystem kennt kein Flush, das ist kein Schreibfehler
+      If (Error <> 1) And (Error <> 22) Then RaiseLastOSError(Error);
+    End;
+  End;
+
+  Procedure WriteDirect(Mode: Word);
+  Var
+    fs: TFileStream;
+    OldSize: Int64;
+  Begin
+    fs := TFileStream.Create(Filename, Mode);
+    Try
+      OldSize := fs.Size;
+      If Data.Size > OldSize Then Begin
+        // Alles was mehr Platz braucht zuerst, ist die Platte voll dann sind die alten Daten noch unverändert
+        Try
+          fs.Position := OldSize;
+          fs.WriteBuffer((Data.Memory + OldSize)^, Data.Size - OldSize);
+          Flush(fs);
+        Except
+          fs.Size := OldSize;
+          Raise;
+        End;
+        fs.Position := 0;
+      End;
+      fs.WriteBuffer(Data.Memory^, math.min(OldSize, Data.Size));
+      fs.Size := Data.Size;
+      Flush(fs);
+    Finally
+      fs.Free;
+    End;
+  End;
+
+  // Name, Zugriffsrechte .. gehen auf die neue Datei über, False wenn das nicht möglich ist
+  Function ReplaceOldFile(Const TmpFilename: String): Boolean;
+{$IFDEF Unix}
+  Var
+    old, new: stat;
+{$ENDIF}
+  Begin
+{$IFDEF Windows}
+    result := ReplaceFileW(PWideChar(UTF8Decode(Filename)), PWideChar(UTF8Decode(TmpFilename)), Nil, 0, Nil, Nil);
+{$ELSE}
+    result := false;
+    // Nutzen mehrere Leute die selbe Datenbank, dann dürfen Gruppe und Rechte nicht verloren gehen
+    If (fpstat(Filename, old) <> 0) Or (fpstat(TmpFilename, new) <> 0) Then exit;
+    If (old.st_uid <> new.st_uid) Then exit;
+    If (old.st_gid <> new.st_gid) And (fpchown(TmpFilename, old.st_uid, old.st_gid) <> 0) Then exit;
+    If fpchmod(TmpFilename, old.st_mode And &777) <> 0 Then exit;
+    result := RenameFileUTF8(TmpFilename, Filename);
+{$ENDIF}
+  End;
+
+Var
+  TmpFilename: String;
+Begin
+  If FileIsSymlink(Filename) Then Filename := GetPhysicalFilename(Filename, pfeOriginal);
+  If Not FileExistsUTF8(Filename) Then Begin
+    Try
+      WriteDirect(fmCreate);
+    Except
+      On e: EFCreateError Do Raise;
+      Else Begin
+        DeleteFileUTF8(Filename);
+        Raise;
+      End;
+    End;
+    exit;
+  End;
+  If Not FileIsWritable(Filename) Then Begin
+    Raise EWriteError.Create(R_FileIsReadOnly);
+  End;
+  TmpFilename := Format('%s.%.8x.tmp', [Filename, CryptoRandomIndex(MaxInt)]);
+  Try
+    SaveNewDatabaseFile(TmpFilename, Data);
+  Except
+    On e: EOSError Do Begin
+      If e.ErrorCode <> AccessDenied Then Raise;
+      // Im Verzeichnis dürfen keine Dateien angelegt werden, die Datenbank selbst ist aber beschreibbar
+      WriteDirect(fmOpenReadWrite);
+      exit;
+    End;
+  End;
+  If ReplaceOldFile(TmpFilename) Then exit;
+  // Scheitert ReplaceFileW, dann ist die alte Datei evtl. trotzdem schon weg (Fehler 1176, 1177) -> neu prüfen, sonst würde die Kopie gelöscht
+  If FileExistsUTF8(Filename) Then Begin
+    // Die Kopie wird erst gelöscht wenn auch die Datenbank komplett geschrieben ist
+    Try
+      WriteDirect(fmOpenReadWrite);
+    Except
+      On e: EFOpenError Do Begin // Die Datenbank ist noch unverändert
+        DeleteFileUTF8(TmpFilename);
+        Raise;
+      End;
+      On e: Exception Do Begin
+        Raise EWriteError.Create(e.Message + LineEnding + Format(RF_CopyStoredAs, [TmpFilename]));
+      End;
+    End;
+    DeleteFileUTF8(TmpFilename);
+  End
+  Else Begin
+    If Not RenameFileUTF8(TmpFilename, Filename) Then Begin
+      Raise EWriteError.Create(SysErrorMessage(GetLastOSError) + LineEnding + Format(RF_CopyStoredAs, [TmpFilename]));
+    End;
+  End;
+End;
+
+// Das Salz aus dem Header einer mit WriteEncryptedDatabase erzeugten Datei
+
+Function SaltOf(Const Data: TMemoryStream): UInt32;
+Begin
+  result := 0;
+  Data.Position := SizeOf(PWM_FileVersion);
+  Data.ReadBuffer(result, SizeOf(result));
 End;
 
 Function TPWM.SaveToFile(Const Filename: String; Const User: TUser): Boolean;
 Var
-  fs: TFileStream;
   fm: TMemoryStream;
   i: Integer;
   Users: TUserDataArray;
@@ -737,6 +982,7 @@ Var
   ct: TUserContent;
 Begin
   FLastError := '';
+  fWrongPassword := false;
   If Not fModified Then Exit(True);
   Result := False;
   If (User.UserName = '') Or (fAUser <> User.UserName) Then Begin
@@ -746,28 +992,32 @@ Begin
   For i := 0 To High(fUsers) Do Begin
     If fUsers[i].UserName <> User.UserName Then Continue;
     ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
-    If ct.MasterKey = '' Then Break;
+    If ct.MasterKey = '' Then Begin
+      FLastError := R_InvalidPassword;
+      fWrongPassword := true;
+      Exit;
+    End;
     Users := Copy(fUsers);
-    NewWrapper := EnCryptContent(User.Password, ct);
+    NewWrapper := Nil;
+    fm := TMemoryStream.Create;
     Try
-      Users[i].EncryptedContent := NewWrapper;
-      fm := TMemoryStream.Create;
       Try
+        NewWrapper := EnCryptContent(User.Password, ct);
+        Users[i].EncryptedContent := NewWrapper;
         WriteEncryptedDatabase(fm, Users, ct.MasterKey);
-        fs := TFileStream.Create(Filename, fmCreate Or fmOpenWrite);
-        Try
-          fm.Position := 0;
-          fs.CopyFrom(fm, fm.Size);
-        Finally
-          fs.Free;
+        SaveDatabaseFile(Filename, fm);
+        fFileSalt := SaltOf(fm);
+      Except
+        On e: Exception Do Begin
+          FLastError := Format(RF_SaveFailed, [Filename, e.Message]);
+          Exit;
         End;
-      Finally
-        fm.Free;
       End;
       fUsers[i].EncryptedContent.Free;
       fUsers[i].EncryptedContent := NewWrapper;
       NewWrapper := Nil;
     Finally
+      fm.Free;
       NewWrapper.Free;
       ClearAndFree(ct.MasterKey);
     End;
@@ -865,6 +1115,7 @@ Begin
     Try
       WriteEncryptedDatabase(Data, Users, NewKey);
       SaveNewDatabaseFile(Filename, Data);
+      fFileSalt := SaltOf(Data);
     Finally
       Data.Free;
     End;
@@ -885,9 +1136,40 @@ End;
 
 Function TPWM.LoadFromFile(Const Filename: String; Const User: TUser): Boolean;
 Var
+  fs: TFileStream;
+Begin
+  result := false;
+  FLastError := '';
+  fWrongPassword := false;
+  If Not FileExists(Filename) Then Begin
+    FLastError := Format(RF_FileNotFound, [Filename]);
+    exit;
+  End;
+  fs := Nil;
+  Try
+    Try
+      fs := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
+      result := LoadFromFileStream(fs, User);
+    Finally
+      fs.free;
+    End;
+  Except
+    // Abgeschnittene oder beschädigte Datei
+    On e: EFOpenError Do FLastError := e.Message;
+    On e: EPWMCryptoError Do FLastError := e.Message;
+    On e: Exception Do FLastError := R_DatabaseInvalid;
+  End;
+  If Not result And Not fConnected Then Begin
+    // Keine halb geladene Datenbank zurück lassen
+    Inherited Clear();
+    ClearUsers();
+  End;
+End;
+
+Function TPWM.LoadFromFileStream(Const fs: TStream; Const User: TUser): Boolean;
+Var
   DecrytpStream: TDCP_blockcipher;
   DataStream: TMemoryStream;
-  fs: TFileStream;
   fSalt: UInt32;
   c: Uint8;
   i: Integer;
@@ -895,27 +1177,20 @@ Var
   ct: TUserContent;
 Begin
   result := false;
-  FLastError := '';
-  If Not FileExists(Filename) Then Begin
-    FLastError := Format(RF_FileNotFound, [Filename]);
-    exit;
-  End;
-  fs := TFileStream.Create(Filename, fmOpenRead);
   fFileVersion := PWM_FileVersion + 1;
   fs.read(fFileVersion, SizeOf(fFileVersion));
   If PWM_FileVersion < fFileVersion Then Begin // Die Geladene Datei ist neuer als die Programmversion => wir können das nicht laden
     FLastError := R_InvalidFileVersion;
-    result := false;
-    fs.free;
     exit;
   End;
   fSalt := 0;
-  fs.Read(fSalt, SizeOf(fSalt));
+  fs.ReadBuffer(fSalt, SizeOf(fSalt));
   fMasterKey := '';
   fConnected := false; // Scheiter das Laden ab hier ist die Alte Datenbank nicht mehr gültig -> nicht mehr Connected
+  ClearUsers();
   If fFileVersion >= 5 Then Begin
     c := 0;
-    fs.Read(c, sizeof(c));
+    fs.ReadBuffer(c, sizeof(c));
     setlength(fUsers, c);
     For i := 0 To high(fUsers) Do Begin
       fUsers[i] := UserDataFromStream(fs);
@@ -923,8 +1198,8 @@ Begin
         ct := DecryptContent(fUsers[i].EncryptedContent, User.Password);
         fMasterKey := ct.MasterKey;
         If fMasterKey = '' Then Begin // Plausicheck
-          fs.free;
-          FLastError := R_MasterKeyUnavailable;
+          FLastError := R_InvalidPassword;
+          fWrongPassword := true;
           exit;
         End;
         fUsers[i].Content.Rights := ct.Rights;
@@ -947,8 +1222,7 @@ Begin
     fAUserRights := urAdminRights;
   End;
   If fMasterKey = '' Then Begin
-    fs.free;
-    FLastError := R_MasterKeyUnavailable;
+    FLastError := Format(RF_UserNotFound, [User.UserName]);
     exit;
   End;
 
@@ -963,26 +1237,46 @@ Begin
   DecrytpStream.CipherMode := cmCBC; // Cipher-Block Chaining (CBC)
   DecrytpStream.DecryptStream(fs, DataStream, fs.Size - fs.Position);
   DecrytpStream.Burn;
+  ClearAndFree(ct.MasterKey);
+  ClearAndFree(fMasterKey);
   // Auslesen der Dateiversion der Datenbank
   DataStream.Seek(0, soBeginning);
+  DecrytpStream.Free;
   If Not ReadAndValidateMagicHeader(DataStream) Then Begin
     FLastError := R_DecryptionFailed;
-    DataStream.free;
-    DecrytpStream.free;
-    fs.free;
+    fWrongPassword := fFileVersion < 5; // Hier wurde direkt mit dem Benutzerpasswort verschlüsselt
+    ClearAndFree(DataStream);
     exit;
   End;
-  result := LoadFromStream(DataStream);
-  DecrytpStream.Free;
-  DataStream.free;
-  fs.free;
+  Try
+    result := LoadFromStream(DataStream);
+  Finally
+    ClearAndFree(DataStream);
+  End;
   If Not result Then Begin
     FLastError := R_DatabaseInvalid;
     exit;
   End;
   fauser := User.UserName;
+  fFileSalt := fSalt;
   fmodified := false;
   fConnected := true;
+End;
+
+Function TPWM.FileChanged(Const Filename: String): Boolean;
+Var
+  fs: TFileStream;
+  Header: Array[0..1] Of UInt32; // Dateiversion, Salz
+Begin
+  result := false;
+  Try
+    fs := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
+  Except
+    exit; // Es gibt nichts das überschrieben werden könnte, alles andere meldet das Speichern
+  End;
+  Header[1] := 0;
+  result := (fs.Read(Header, SizeOf(Header)) <> SizeOf(Header)) Or (Header[1] <> fFileSalt);
+  fs.free;
 End;
 
 Class Function TPWM.GetUsersFromDatabase(Const Filename: String): TStringList;
@@ -999,25 +1293,31 @@ Begin
     result.add('Admin');
     exit;
   End;
-  fs := TFileStream.Create(Filename, fmOpenRead);
-  FileVersion_ := 0;
-  fs.read(FileVersion_, SizeOf(FileVersion_));
-  fSalt := 0;
-  fs.Read(fSalt, sizeof(fSalt)); // Überlesen des Salzes
-  If FileVersion_ >= 5 Then Begin
-    (*
-     * Ab Dateiversion 5 gibt es Multiuser
-     *)
-    // Auslesen der "Userliste"
-    c := 0;
-    fs.Read(c, sizeof(c));
-    For i := 0 To c - 1 Do Begin
-      ud := UserDataFromStream(fs);
-      result.Add(ud.UserName);
+  fs := Nil;
+  Try
+    fs := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
+    FileVersion_ := 0;
+    fs.ReadBuffer(FileVersion_, SizeOf(FileVersion_));
+    fSalt := 0;
+    fs.ReadBuffer(fSalt, sizeof(fSalt)); // Überlesen des Salzes
+    If FileVersion_ >= 5 Then Begin
+      (*
+       * Ab Dateiversion 5 gibt es Multiuser
+       *)
+      // Auslesen der "Userliste"
+      c := 0;
+      fs.ReadBuffer(c, sizeof(c));
+      For i := 0 To c - 1 Do Begin
+        ud := UserDataFromStream(fs);
+        ud.EncryptedContent.free;
+        result.Add(ud.UserName);
+      End;
+    End
+    Else Begin
+      result.add('Admin');
     End;
-  End
-  Else Begin
-    result.add('Admin');
+  Except
+    result.Clear; // Das ist keine (vollständige) Datenbank, oder die Datei ist gerade nicht lesbar
   End;
   fs.free;
 End;
@@ -1074,7 +1374,7 @@ Begin
   result.Description := stream.ReadAnsiString();
   If fFileVersion >= 5 Then Begin
     result.UserRights := 0;
-    stream.Read(result.UserRights, sizeof(result.UserRights));
+    stream.ReadBuffer(result.UserRights, sizeof(result.UserRights));
   End
   Else Begin
     // Initialisieren einer Datenbank die noch kein Multiuser hatte, es gibt nur
@@ -1092,14 +1392,14 @@ End;
 
 Function TPWM.OnElementIsIn(Element: String; Const Data: TDataSet): Boolean;
 Begin
-  element := LowerCase(Element);
+  element := UTF8LowerCase(Element); // LowerCase kennt keine Umlaute
   result :=
-    (pos(Element, lowercase(Data.Description)) <> 0) Or
-    (pos(Element, lowercase(Data.Password)) <> 0) Or
-    (pos(Element, lowercase(Data.PlattformURL)) <> 0) Or
-    (pos(Element, lowercase(Data.UserName)) <> 0) Or
-    (pos(Element, lowercase(Data.Comment)) <> 0) Or
-    (pos(Element, lowercase(Data.Email)) <> 0)
+    (pos(Element, UTF8LowerCase(Data.Description)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.Password)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.PlattformURL)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.UserName)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.Comment)) <> 0) Or
+    (pos(Element, UTF8LowerCase(Data.Email)) <> 0)
     ;
 End;
 
@@ -1125,9 +1425,10 @@ Var
 Begin
   result.UserName := Stream.ReadAnsiString;
   len := 0;
-  stream.read(len, sizeof(len));
+  stream.ReadBuffer(len, sizeof(len));
+  If len > Stream.Size - Stream.Position Then Raise EReadError.Create(R_DatabaseInvalid);
   result.EncryptedContent := TMemoryStream.Create;
-  result.EncryptedContent.CopyFrom(Stream, len);
+  If len > 0 Then result.EncryptedContent.CopyFrom(Stream, len); // CopyFrom(, 0) würde den ganzen Stream kopieren
 End;
 
 Procedure TPWM.UserDataToStream(Const Stream: TStream; Data: TUserData);
@@ -1185,7 +1486,7 @@ Begin
       Wrapper.Free;
     End;
   Finally
-    DataStream.Free;
+    ClearAndFree(DataStream);
   End;
 End;
 
@@ -1216,7 +1517,7 @@ Begin
     m.ReadBuffer(Result.Rights, SizeOf(Result.Rights));
     Result.MasterKey := m.ReadAnsiString;
   Finally
-    m.Free;
+    ClearAndFree(m);
   End;
 End;
 

@@ -53,8 +53,10 @@ Type
     Procedure Button7Click(Sender: TObject);
     Procedure Button8Click(Sender: TObject);
     Procedure RotateMasterKeyButtonClick(Sender: TObject);
+    Procedure FormClose(Sender: TObject; Var CloseAction: TCloseAction);
     Procedure FormCreate(Sender: TObject);
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+    Procedure FormShow(Sender: TObject);
   private
     fDatabase: TPWM;
     fDatasets: TDataSetArray;
@@ -74,7 +76,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit6, unit7, LCLType, ulanguage, upwmcrypto;
+Uses unit1, unit6, unit7, LCLType, ulanguage, upwmcrypto;
 
 { TForm5 }
 
@@ -85,10 +87,21 @@ Begin
   Constraints.MinHeight := Height;
 End;
 
+Procedure TForm5.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
+Begin
+  CheckListBox1.Clear;
+  ClearAndFree(fDatasets);
+End;
+
 Procedure TForm5.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Begin
   If key = VK_ESCAPE Then close;
+End;
+
+Procedure TForm5.FormShow(Sender: TObject);
+Begin
+  SenderFormWhereMouseIs(self);
 End;
 
 Procedure TForm5.Button1Click(Sender: TObject);
@@ -103,6 +116,8 @@ Begin
   If form6.ShowModal = mrOK Then Begin
     InitData(fDatabase);
   End;
+  form6.Edit1.Text := '';
+  form6.Edit3.Text := '';
 End;
 
 Procedure TForm5.Button2Click(Sender: TObject);
@@ -111,11 +126,19 @@ Begin
 End;
 
 Procedure TForm5.Button3Click(Sender: TObject);
+Var
+  msg: String;
 Begin
   If ListBox1.ItemIndex = -1 Then Begin
     ShowMessage(R_NoUserSelected);
     exit;
   End;
+  If CheckBox1.Checked Then
+    msg := RF_DeleteUserAndData
+  Else
+    msg := RF_DeleteUser;
+  msg := Format(msg, [ListBox1.Items[ListBox1.ItemIndex]]);
+  If ID_YES <> form1.MsgBox(msg, MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then exit;
   If fDatabase.delUser(ListBox1.Items[ListBox1.ItemIndex], CheckBox1.Checked) Then Begin
     InitData(fDatabase);
   End
@@ -166,7 +189,7 @@ Begin
     exit;
   End;
   If ListBox1.Items[ListBox1.ItemIndex] = Label3.Caption Then Begin
-    If ID_no = Application.MessageBox(PChar(R_RemoveOwnRights), PChar(R_Warning), MB_YESNO Or MB_ICONWARNING) Then Begin
+    If ID_YES <> form1.MsgBox(R_RemoveOwnRights, MB_YESNO Or MB_ICONWARNING Or MB_DEFBUTTON2) Then Begin
       exit;
     End;
   End;
@@ -237,6 +260,9 @@ Begin
       showmessage(fDatabase.LastError);
     End;
   End;
+  form7.Edit1.Text := '';
+  form7.Edit2.Text := '';
+  form7.Edit3.Text := '';
 End;
 
 Function TForm5.RequestRotationPassword(Const UserName: String;
@@ -266,36 +292,9 @@ Begin
 End;
 
 Procedure TForm5.InitData(Const DataBase: TPWM);
-  Procedure Quick(li, re: integer);
-  Var
-    l, r: Integer;
-    p: String;
-    h: TDataSet;
-  Begin
-    If Li < Re Then Begin
-      // Achtung, das Pivotelement darf nur einam vor den While schleifen ausgelesen werden, danach nicht mehr !!
-      p := fDatasets[Trunc((li + re) / 2)].Description;
-      l := Li;
-      r := re;
-      While l < r Do Begin
-        While CompareStr(fDatasets[l].Description, p) < 0 Do
-          inc(l);
-        While CompareStr(fDatasets[r].Description, p) > 0 Do
-          dec(r);
-        If L <= R Then Begin
-          h := fDatasets[l];
-          fDatasets[l] := fDatasets[r];
-          fDatasets[r] := h;
-          inc(l);
-          dec(r);
-        End;
-      End;
-      quick(li, r);
-      quick(l, re);
-    End;
-  End;
 Var
   sl, l: TStringList;
+  s: String;
   i: Integer;
 Begin
   fRotatedDatabaseFilename := '';
@@ -309,11 +308,12 @@ Begin
   label3.Caption := fDataBase.AktualUser;
   CheckListBox1.Clear;
   fDatasets := fDataBase.LocateDataSets('');
-  // Sort Datasets by Description
-  quick(0, high(fDatasets));
+  SortDataSets(fDatasets);
   For i := 0 To high(fDatasets) Do Begin
     l := fDataBase.getUsersFor(fDatasets[i]);
-    CheckListBox1.Items.Add(fDatasets[i].Description + '(' + fDatasets[i].UserName + ') [' + l.CommaText + ']');
+    s := fDatasets[i].Description;
+    If fDatasets[i].UserName <> '' Then s := s + ' (' + fDatasets[i].UserName + ')';
+    CheckListBox1.Items.Add(s + ' [' + l.CommaText + ']');
     l.free;
     CheckListBox1.Checked[CheckListBox1.Count - 1] := false;
   End;
@@ -321,7 +321,6 @@ Begin
   Checkbox1.Enabled := fDataBase.AktualUserRights = urAdminRights;
   button3.Enabled := fDataBase.AktualUserRights = urAdminRights;
   RotateMasterKeyButton.Visible := fDataBase.AktualUserRights = urAdminRights;
-  SenderFormWhereMouseIs(self);
 End;
 
 End.

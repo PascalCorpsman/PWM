@@ -89,6 +89,8 @@ End;
 Procedure TForm7.FormShow(Sender: TObject);
 Begin
   SenderFormWhereMouseIs(self);
+  Edit1.SetFocus;
+  ActiveDefaultControl := Nil; // GTK2 hält sonst den Knopf mit dem der Dialog zuletzt beendet wurde für den Default Knopf
 End;
 
 Procedure TForm7.Button1Click(Sender: TObject);
