@@ -11,7 +11,7 @@ object Form1: TForm1
   KeyPreview = True
   Menu = MainMenu1
   Position = poScreenCenter
-  LCLVersion = '4.99.0.0'
+  LCLVersion = '5.99.0.0'
   OnClose = FormClose
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
@@ -81,15 +81,22 @@ object Form1: TForm1
       end    
       item
         Title.Caption = 'Username'
+        Width = 427
       end>
     FixedCols = 0
     Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect, goSmoothScroll]
     PopupMenu = PopupMenu1
     TabOrder = 1
     OnDblClick = StringGrid1DblClick
+    OnButtonClick = StringGrid1ButtonClick
     OnKeyDown = StringGrid1KeyDown
     OnMouseDown = StringGrid1MouseDown
-    OnButtonClick = StringGrid1ButtonClick
+    ColWidths = (
+      64
+      64
+      64
+      427
+    )
   end
   object StatusBar1: TStatusBar
     Left = 0
@@ -118,10 +125,10 @@ object Form1: TForm1
     object Label2: TLabel
       AnchorSideLeft.Control = Panel1
       AnchorSideLeft.Side = asrCenter
-      Left = 253
-      Height = 21
+      Left = 285
+      Height = 19
       Top = 72
-      Width = 114
+      Width = 51
       Caption = 'Label2'
       Font.Height = -16
       Font.Style = [fsBold]
@@ -132,10 +139,10 @@ object Form1: TForm1
       AnchorSideLeft.Side = asrCenter
       AnchorSideTop.Control = Label2
       AnchorSideTop.Side = asrBottom
-      Left = 290
+      Left = 291
       Height = 16
-      Top = 101
-      Width = 41
+      Top = 99
+      Width = 39
       BorderSpacing.Top = 8
       Caption = 'Label3'
     end

@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* PWM                                                             ??.??.???? *)
 (*                                                                            *)
-(* Version     : 0.24                                                         *)
+(* Version     : 0.25                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -77,6 +77,7 @@
 (*                           context menu, shortcuts                          *)
 (*                      ADD, clear clipboard after some seconds               *)
 (*                      ADD, lock database (manually / without input)         *)
+(*               0.25 =                                                       *)
 (*                                                                            *)
 (******************************************************************************)
 (*  Silk icon set 1.3 used                                                    *)
@@ -105,7 +106,7 @@ Uses
 {$ENDIF}
 
 Const
-  PWM_Version = '0.24';
+  PWM_Version = '0.25';
   LanguageFilePrefix = 'pwm_';
   LanguageFileExtension = '.lang';
   EnglishLanguageFile = LanguageFilePrefix + 'en' + LanguageFileExtension;
